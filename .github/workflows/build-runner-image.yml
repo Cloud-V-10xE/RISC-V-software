@@ -116,7 +116,10 @@ jobs:
             | docker login -u "${{ secrets.DOCKERHUB_USERNAME }}" --password-stdin
 
           IMAGE="${{ secrets.DOCKERHUB_USERNAME }}/github-actions-riscv"
-          if docker manifest inspect "${IMAGE}:ubuntu-${VERSION}" >/dev/null 2>&1; then
+          # Both images have to be there. A run can fail after the first one, and
+          # the boards use the second one (docker-ubuntu).
+          if docker manifest inspect "${IMAGE}:ubuntu-${VERSION}" >/dev/null 2>&1 &&
+             docker manifest inspect "${IMAGE}:docker-ubuntu-${VERSION}" >/dev/null 2>&1; then
             echo "runner $VERSION is already published — nothing to do"
             echo "should_build=false" >> "$GITHUB_OUTPUT"
           else
@@ -275,13 +278,16 @@ jobs:
           VERSION="${{ needs.check.outputs.version }}"
           IMAGE="${{ secrets.DOCKERHUB_USERNAME }}/github-actions-riscv"
 
-          docker push "${IMAGE}:${{ matrix.tag }}-${VERSION}"
-
           if [ -n "${{ matrix.extra_tag }}" ]; then
             docker tag "${IMAGE}:${{ matrix.tag }}-${VERSION}" \
                        "${IMAGE}:${{ matrix.extra_tag }}"
             docker push "${IMAGE}:${{ matrix.extra_tag }}"
           fi
+
+          # The version tag comes last, because the daily run looks for it: when
+          # a push of a new version fails, this tag is missing, and the next daily
+          # run builds again. It does not repeat a rebuild of an existing version.
+          docker push "${IMAGE}:${{ matrix.tag }}-${VERSION}"
 
       - name: Clean up local images
         if: always()
