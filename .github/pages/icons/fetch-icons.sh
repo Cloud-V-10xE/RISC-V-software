@@ -33,6 +33,7 @@ kube-controller-manager kubernetes
 kube-scheduler kubernetes
 kube-proxy kubernetes
 etcd etcd
+gitlab-runner gitlab
 cmake cmake
 ninja -
 sqlite sqlite

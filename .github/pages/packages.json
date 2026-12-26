@@ -227,6 +227,20 @@
       "icon_color_dark": "#4CA3DC"
     },
     {
+      "id": "gitlab-runner",
+      "label": "GitLab Runner",
+      "category": "Infrastructure",
+      "description": "GitLab CI/CD runner (Docker executor) — riscv64 only, packages GitLab's own official riscv64 binary and helper image",
+      "central_release": false,
+      "workflow": "build-gitlab-runner.yaml",
+      "install_type": "docker",
+      "docker_image": "cloudv10x/gitlab-runner",
+      "docker_tag": "latest",
+      "icon_color": "#D34803",
+      "icon_color_dark": "#FC712C",
+      "icon": "gitlab.svg"
+    },
+    {
       "id": "cmake",
       "label": "CMake",
       "category": "Build Tools",

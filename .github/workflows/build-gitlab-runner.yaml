@@ -1,0 +1,208 @@
+# Builds and publishes the cloudv10x/gitlab-runner Docker image — a GitLab
+# Runner (Docker executor) for riscv64.
+#
+# riscv64 only, no multi-arch manifest: GitLab officially publishes a
+# riscv64 gitlab-runner binary and a riscv64 gitlab-runner-helper image
+# already (both confirmed for real — see below), so unlike the Calico
+# images in this repo there is no cross-arch gap to fill here; this just
+# packages the official binary for our own runner fleet. A single-platform
+# push is all that's needed.
+#
+# Entrypoint contract — this is an API other tooling depends on, not just an
+# implementation detail. On container start:
+#   1. `gitlab-runner register --non-interactive` using CI_SERVER_URL,
+#      RUNNER_TOKEN, RUNNER_NAME (all required, no defaults — registration
+#      fails loudly if any are unset, which is correct: never run
+#      unregistered), RUNNER_JOB_IMAGE (default ubuntu:24.04), and
+#      HELPER_IMAGE (default: the pinned official riscv64 helper image for
+#      this exact gitlab-runner version — never auto-resolved/downloaded).
+#   2. `gitlab-runner run` in the foreground under tini (PID 1), so tini's
+#      signal-forwarding and zombie-reaping behave correctly for the child
+#      processes the docker executor spawns per job.
+#   3. On TERM/INT, unregister before exiting, so `docker stop`/`docker rm
+#      -f` on this container cleanly deregisters it from GitLab rather than
+#      leaving a dead runner entry behind.
+# `gitlab-runner run` is launched in the background and waited on (not
+# exec'd directly) specifically so the shell's trap survives to run the
+# unregister step — exec would replace the shell process and lose it. This
+# full lifecycle (register, run, SIGTERM, unregister) was simulated locally
+# with a stub gitlab-runner binary before being written here, to confirm
+# the trap actually fires and runs cleanup rather than assuming shell
+# semantics work as intended.
+#
+# Verification is not optional here, per the calico-node lesson elsewhere
+# in this repo (a binary that compiles/downloads fine can still fail to
+# actually run — missing shared libraries there, here it's "does the
+# downloaded riscv64 binary even execute under this real hardware"): the
+# build only pushes after `docker run ... gitlab-runner --version` has
+# actually executed the built image and printed a real version string. All
+# of the following were independently verified for real before this
+# workflow was written, not assumed from the gitlab-runner docs:
+#   - https://gitlab-runner-downloads.s3.amazonaws.com/v19.2.1/binaries/
+#     gitlab-runner-linux-riscv64 resolves (HTTP 200) and is a genuine,
+#     statically-linked riscv64 ELF binary (confirmed via `file`).
+#   - tini is available for riscv64 in Ubuntu 24.04's own archive.
+#   - registry.gitlab.com/gitlab-org/gitlab-runner/gitlab-runner-helper:
+#     riscv64-v19.2.1 is a real, existing tag (confirmed via the registry's
+#     own v2 API with the correct OCI-index Accept header — a first attempt
+#     with the plain docker-manifest Accept header 404's because GitLab
+#     stores it as an OCI index, which reads as "doesn't exist" if you
+#     query it wrong).
+#   - The downloaded binary was actually run under riscv64 emulation
+#     locally (`gitlab-runner --version`, `register --help`) before ever
+#     being wired into this workflow, confirming the exact flags used below
+#     (--non-interactive, --url, --token, --name, --executor,
+#     --docker-image, --docker-helper-image) are real, current flags.
+name: Build GitLab Runner for RISC-V
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner_version:
+        description: 'GitLab Runner version to build (e.g. 19.2.1)'
+        required: false
+        default: '19.2.1'
+
+jobs:
+  build-riscv64:
+    # Self-hosted Milk-V Pioneer fleet: needs the local Docker daemon for
+    # docker build/push, same as build-calico-node.yaml/build-calico-cni.yaml.
+    runs-on: RISCV64
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      RUNNER_VERSION: ${{ github.event.inputs.runner_version || '19.2.1' }}
+    steps:
+      - name: Verify Docker is available on this runner
+        run: |
+          docker version || {
+            echo "::error::Docker is not available on this runner. This job needs the docker-capable RISCV64 runner variant (see runner-image/docker-in-docker/)." >&2
+            exit 1
+          }
+
+      - name: Checkout repo (for the local build-environment action)
+        uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github/actions
+          sparse-checkout-cone-mode: false
+
+      - name: Record build environment
+        uses: ./.github/actions/build-environment
+        with:
+          package-name: GitLab Runner (riscv64)
+
+      - name: Login to Docker Hub
+        run: |
+          echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login \
+            -u "${{ secrets.DOCKERHUB_USERNAME }}" --password-stdin
+
+      - name: Fetch the official gitlab-runner riscv64 binary
+        run: |
+          set -eux
+          STAGE="$GITHUB_WORKSPACE/gitlab-runner-stage"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE"
+          cd "$STAGE"
+
+          curl -fL --retry 5 --retry-delay 10 --retry-all-errors --connect-timeout 30 \
+               -o gitlab-runner \
+               "https://gitlab-runner-downloads.s3.amazonaws.com/v${RUNNER_VERSION}/binaries/gitlab-runner-linux-riscv64"
+          chmod +x gitlab-runner
+
+          file gitlab-runner
+          file gitlab-runner | grep -q "RISC-V" \
+            || { echo "::error::gitlab-runner binary is not a RISC-V binary" >&2; exit 1; }
+
+      - name: Stage entrypoint and Dockerfile
+        run: |
+          set -eux
+          STAGE="$GITHUB_WORKSPACE/gitlab-runner-stage"
+          cd "$STAGE"
+
+          # gitlab-runner run is launched in the background (not exec'd)
+          # specifically so this trap survives to run the unregister step —
+          # exec would replace the shell process and lose the trap. Verified
+          # locally with a stub gitlab-runner binary that the full lifecycle
+          # (register, run, SIGTERM -> trap -> unregister -> exit) works.
+          cat > entrypoint.sh << 'EOF'
+          #!/bin/sh
+          set -e
+
+          cleanup() {
+            echo "Received termination signal — unregistering runner ${RUNNER_NAME}..."
+            gitlab-runner unregister --name "$RUNNER_NAME" || true
+            [ -n "$RUNNER_PID" ] && kill "$RUNNER_PID" 2>/dev/null || true
+            exit 0
+          }
+          trap cleanup TERM INT
+
+          gitlab-runner register --non-interactive \
+            --url "$CI_SERVER_URL" \
+            --token "$RUNNER_TOKEN" \
+            --name "$RUNNER_NAME" \
+            --executor docker \
+            --docker-image "${RUNNER_JOB_IMAGE:-ubuntu:24.04}" \
+            --docker-helper-image "${HELPER_IMAGE:-registry.gitlab.com/gitlab-org/gitlab-runner/gitlab-runner-helper:riscv64-v${RUNNER_VERSION}}"
+
+          gitlab-runner run &
+          RUNNER_PID=$!
+          wait "$RUNNER_PID"
+          EOF
+          chmod +x entrypoint.sh
+
+          cat > Dockerfile << EOF
+          FROM ubuntu:24.04
+
+          RUN apt-get update && apt-get install -y --no-install-recommends \\
+                ca-certificates git git-lfs tini \\
+              && rm -rf /var/lib/apt/lists/*
+
+          COPY gitlab-runner /usr/bin/gitlab-runner
+          RUN chmod +x /usr/bin/gitlab-runner
+
+          # Baked in so the entrypoint's default --docker-helper-image can
+          # pin the exact matching riscv64 helper image tag without the
+          # version needing to be passed in at container-run time.
+          ENV RUNNER_VERSION=${RUNNER_VERSION}
+
+          COPY entrypoint.sh /entrypoint.sh
+          RUN chmod +x /entrypoint.sh
+
+          # Docker socket arrives as a host mount at /var/run/docker.sock at
+          # run time; deliberately no USER directive — runs as root to have
+          # access to it, matching gitlab-runner's own official images.
+          ENTRYPOINT ["/usr/bin/tini", "--", "/entrypoint.sh"]
+          LABEL org.opencontainers.image.description="GitLab Runner (Docker executor) for riscv64 — built by Cloud-V-10xE/RISC-V-software"
+          LABEL org.opencontainers.image.source="https://gitlab.com/gitlab-org/gitlab-runner"
+          EOF
+
+      - name: Build the image
+        run: |
+          set -eux
+          cd "$GITHUB_WORKSPACE/gitlab-runner-stage"
+          docker build \
+            --tag "${{ secrets.DOCKERHUB_USERNAME }}/gitlab-runner:${RUNNER_VERSION}" \
+            --tag "${{ secrets.DOCKERHUB_USERNAME }}/gitlab-runner:latest" \
+            .
+
+      - name: Verify the built image actually runs (non-negotiable pass gate)
+        run: |
+          set -eux
+          OUT=$(docker run --rm --entrypoint gitlab-runner \
+            "${{ secrets.DOCKERHUB_USERNAME }}/gitlab-runner:${RUNNER_VERSION}" --version)
+          echo "$OUT"
+          echo "$OUT" | grep -q "Version:.*${RUNNER_VERSION}" || {
+            echo "::error::Built image did not report the expected gitlab-runner version (${RUNNER_VERSION}) when actually run — refusing to push." >&2
+            exit 1
+          }
+          echo "$OUT" | grep -q "linux/riscv64" || {
+            echo "::error::Built image did not report linux/riscv64 as its OS/Arch when actually run — refusing to push." >&2
+            exit 1
+          }
+
+      - name: Push the image
+        run: |
+          set -eux
+          docker push "${{ secrets.DOCKERHUB_USERNAME }}/gitlab-runner:${RUNNER_VERSION}"
+          docker push "${{ secrets.DOCKERHUB_USERNAME }}/gitlab-runner:latest"
