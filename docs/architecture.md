@@ -28,7 +28,7 @@ Two fleets, selected by the `runner` input:
 
 | Label | Hardware | Used by |
 |---|---|---|
-| `RISCV64` | self-hosted Milk-V Pioneer (SG2042) | every package build by default |
+| `milkv-pioneer` | Milk-V Pioneer (SG2042), through the Cloud-V job queue | every package build by default |
 | `ubuntu-24.04-riscv` | RISE CI, Scaleway Elastic Metal RV1 | the RISE CI enablement workflows |
 
 x86 jobs (`ubuntu-latest`) exist only where a package publishes multi-arch

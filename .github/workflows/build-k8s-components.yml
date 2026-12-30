@@ -19,10 +19,13 @@ jobs:
     steps:
       - name: Get latest versions
         id: versions
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "${{ github.event.inputs.k8s_version }}" = "latest" ] || [ -z "${{ github.event.inputs.k8s_version }}" ]; then
-            K8S_VERSION=$(curl -s https://api.github.com/repos/kubernetes/kubernetes/tags | \
-              jq -r '.[].name' | \
+            # Ask with the job's own login. Requests without one are limited per
+            # address, and GitHub's machines share theirs, so it often refuses.
+            K8S_VERSION=$(gh api repos/kubernetes/kubernetes/tags --jq '.[].name' | \
               grep -v -E 'alpha|beta|rc' | \
               grep '^v1\.' | \
               sort -V | \
@@ -30,6 +33,10 @@ jobs:
           else
             K8S_VERSION="${{ github.event.inputs.k8s_version }}"
           fi
+
+          # Stop here rather than hand an empty version to the builds.
+          [[ "$K8S_VERSION" == v[0-9]* ]] \
+            || { echo "::error::No usable Kubernetes version: '$K8S_VERSION'"; exit 1; }
 
           K8S_TAG="${K8S_VERSION#v}"
 
@@ -232,25 +239,14 @@ jobs:
 
       - name: Create ${{ matrix.component }} multi-arch manifest
         run: |
-          docker manifest rm \
-            "${{ secrets.DOCKERHUB_USERNAME }}/${{ matrix.component }}:${{ needs.get-versions.outputs.k8s_tag }}" \
-            2>/dev/null || true
-          docker manifest rm \
-            "${{ secrets.DOCKERHUB_USERNAME }}/${{ matrix.component }}:latest" \
-            2>/dev/null || true
-
-          docker manifest create \
-            "${{ secrets.DOCKERHUB_USERNAME }}/${{ matrix.component }}:${{ needs.get-versions.outputs.k8s_tag }}" \
+          # Joined with buildx: "docker manifest create" refuses images that are
+          # lists themselves, and Docker 29 on ubuntu-latest pushes such images.
+          docker buildx imagetools create \
+            --tag "${{ secrets.DOCKERHUB_USERNAME }}/${{ matrix.component }}:${{ needs.get-versions.outputs.k8s_tag }}" \
             "${{ secrets.DOCKERHUB_USERNAME }}/${{ matrix.component }}:${{ needs.get-versions.outputs.k8s_tag }}-amd64" \
             "${{ secrets.DOCKERHUB_USERNAME }}/${{ matrix.component }}:${{ needs.get-versions.outputs.k8s_tag }}-riscv64"
 
-          docker manifest push \
-            "${{ secrets.DOCKERHUB_USERNAME }}/${{ matrix.component }}:${{ needs.get-versions.outputs.k8s_tag }}"
-
-          docker manifest create \
-            "${{ secrets.DOCKERHUB_USERNAME }}/${{ matrix.component }}:latest" \
+          docker buildx imagetools create \
+            --tag "${{ secrets.DOCKERHUB_USERNAME }}/${{ matrix.component }}:latest" \
             "${{ secrets.DOCKERHUB_USERNAME }}/${{ matrix.component }}:latest-amd64" \
             "${{ secrets.DOCKERHUB_USERNAME }}/${{ matrix.component }}:latest-riscv64"
-
-          docker manifest push \
-            "${{ secrets.DOCKERHUB_USERNAME }}/${{ matrix.component }}:latest"

@@ -36,13 +36,15 @@ jobs:
       build-script: |
         set -eux
         # Strict vX.Y.Z only — Loki also tags release candidates and the
-        # separate "vdev-*" tooling releases, neither of which we want.
-        LATEST=$(curl -fsSL --retry 3 \
-          https://api.github.com/repos/grafana/loki/releases \
-          | jq -r '[.[] | select(.prerelease == false) | .tag_name
-                   | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))] | first')
-        [ -n "$LATEST" ] && [ "$LATEST" != "null" ] \
-          || { echo "Could not resolve a stable Loki release" >&2; exit 1; }
+        # separate "vdev-*" tooling releases, neither of which we want. Highest
+        # version, not newest date: older lines still get releases of their own.
+        # sed keeps the whole tag name, so that "operator/v1.2.3" does not match.
+        # Read the tags with git. Without a login GitHub's API refuses too often.
+        LATEST=$(git ls-remote --tags --refs https://github.com/grafana/loki.git \
+          | sed 's|.*refs/tags/||' \
+          | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+          | sort -V | tail -n1)
+        [ -n "$LATEST" ] || { echo "Could not resolve a stable Loki tag" >&2; exit 1; }
         VERSION="${LATEST#v}"
         echo "Latest Loki: $LATEST"
 

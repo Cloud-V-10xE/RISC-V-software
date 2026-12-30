@@ -71,10 +71,14 @@ jobs:
     steps:
       - name: Resolve the Calico version to build
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -eux
-          CALICO_VERSION=$(curl -fsSL --retry 5 --retry-delay 10 \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+          set -euxo pipefail
+          # Ask with the job's own login. Requests without one are limited per
+          # address, and GitHub's machines share theirs, so it often refuses.
+          # With pipefail a refusal stops here and is not taken for "no asset".
+          CALICO_VERSION=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
             | jq -r '[.[].assets[].name
                       | select(test("^calico-[0-9][^-]*-riscv64-linux\\.tar\\.gz$"))
                       | capture("^calico-(?<v>[0-9][^-]*)-riscv64-linux\\.tar\\.gz$").v]
@@ -296,7 +300,7 @@ jobs:
     # this build needs the local Docker daemon (docker build/push), and it is
     # a large monorepo compile — the same reasoning build-calico.yaml and
     # build-calico-felix.yaml already use for staying off the RISE fleet.
-    runs-on: RISCV64
+    runs-on: milkv-pioneer
     timeout-minutes: 180
     permissions:
       contents: read
@@ -327,10 +331,15 @@ jobs:
 
       - name: Install build dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config libelf-dev zlib1g-dev libpcap-dev \
-            git xz-utils jq
+          # The riscv64 mirrors fail now and then, so try three times.
+          for attempt in 1 2 3; do
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends \
+              build-essential pkg-config libelf-dev zlib1g-dev libpcap-dev \
+              git xz-utils jq file && exit 0
+            echo "apt-get failed (attempt $attempt), retrying in 30s..." >&2
+            sleep 30
+          done
+          exit 1
 
       - name: Setup Go
         run: |
@@ -496,11 +505,11 @@ jobs:
       - name: Create and push multi-arch manifests
         run: |
           set -eux
+          # Joined with buildx: "docker manifest create" refuses images that are
+          # lists themselves, and Docker 29 on ubuntu-latest pushes such images.
           for TAG in "${CALICO_VERSION}" "latest"; do
-            docker manifest rm "${{ secrets.DOCKERHUB_USERNAME }}/calico-node:${TAG}" 2>/dev/null || true
-            docker manifest create \
-              "${{ secrets.DOCKERHUB_USERNAME }}/calico-node:${TAG}" \
+            docker buildx imagetools create \
+              --tag "${{ secrets.DOCKERHUB_USERNAME }}/calico-node:${TAG}" \
               "${{ secrets.DOCKERHUB_USERNAME }}/calico-node:${TAG}-amd64" \
               "${{ secrets.DOCKERHUB_USERNAME }}/calico-node:${TAG}-riscv64"
-            docker manifest push "${{ secrets.DOCKERHUB_USERNAME }}/calico-node:${TAG}"
           done

@@ -22,11 +22,14 @@ jobs:
         libffi-dev liblzma-dev uuid-dev libgdbm-dev tk-dev
       build-script: |
         set -eux
-        # Use git tags API — more reliable than releases API for finding
-        # specific version branches when newer major versions are active.
-        # Fetches tags matching v3.13.* sorted by version, picks latest.
-        LATEST=$(curl -s "https://api.github.com/repos/python/cpython/git/refs/tags" \
-          | jq -r '[.[] | .ref | ltrimstr("refs/tags/") | select(startswith("v3.13."))] | last')
+        # Highest v3.13.* tag. "sort -V" matters: the API lists tags as text,
+        # where v3.13.9 comes after v3.13.18, so this build was stuck at 3.13.9.
+        # Read the tags with git. Without a login GitHub's API refuses too often.
+        LATEST=$(git ls-remote --tags --refs https://github.com/python/cpython.git \
+          | awk -F/ '{print $NF}' \
+          | grep -E '^v3\.13\.[0-9]+$' \
+          | sort -V | tail -n1)
+        [ -n "$LATEST" ] || { echo "Could not resolve a Python 3.13 tag" >&2; exit 1; }
         VERSION="${LATEST#v}"
         echo "Latest Python: $LATEST"
 

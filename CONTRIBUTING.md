@@ -67,7 +67,7 @@ on:
 
 jobs:
   build:
-    runs-on: RISCV64
+    runs-on: milkv-pioneer
     steps:
       # Always clean workspace first on RISCV64
       - name: Clean workspace with elevated permissions

@@ -34,8 +34,8 @@ jobs:
         # Latest STABLE release, not master. This used to track master
         # unconditionally, which is a real risk for a component headed into a
         # production Kubernetes control plane — master sits mid-development
-        # between releases. GitHub's "latest release" endpoint already excludes
-        # prereleases/drafts, so this is one call, no filtering needed.
+        # between releases. The strict vX.Y.Z pattern leaves out prereleases and
+        # development tags.
         #
         # This tag is also the one build-calico-felix.yaml reads back (from
         # THIS repo's own published asset name, not by independently re-resolving
@@ -43,11 +43,13 @@ jobs:
         # shipped here — the two must never drift, since a version-mismatched
         # Felix running against a different calicoctl/typha is a real
         # compatibility risk. If you change how this resolves, keep that in mind.
-        CALICO_TAG=$(curl -fsSL --retry 5 --retry-delay 10 \
-          "https://api.github.com/repos/projectcalico/calico/releases/latest" \
-          | jq -r '.tag_name')
-        [ -n "$CALICO_TAG" ] && [ "$CALICO_TAG" != "null" ] \
-          || { echo "Could not resolve the latest stable Calico release" >&2; exit 1; }
+        #
+        # Read the tags with git. Without a login GitHub's API refuses too often.
+        CALICO_TAG=$(git ls-remote --tags --refs https://github.com/projectcalico/calico.git \
+          | awk -F/ '{print $NF}' \
+          | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+          | sort -V | tail -n1)
+        [ -n "$CALICO_TAG" ] || { echo "Could not resolve a stable Calico tag" >&2; exit 1; }
         CALICO_VERSION="${CALICO_TAG#v}"
         echo "Latest stable Calico release: ${CALICO_TAG}"
 

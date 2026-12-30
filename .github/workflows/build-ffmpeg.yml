@@ -30,13 +30,14 @@ jobs:
     with:
       package-name: FFmpeg RISC-V
       timeout-minutes: 300
+      # libxcb1-dev: without it the build is green too, but x11grab is missing.
       apt-packages: >-
         build-essential git pkg-config yasm nasm file xz-utils
         libx264-dev libx265-dev libvpx-dev libdav1d-dev libaom-dev
         libopus-dev libvorbis-dev libmp3lame-dev
         libass-dev libfreetype6-dev libfontconfig1-dev
         libssl-dev zlib1g-dev libbz2-dev liblzma-dev
-        libsvtav1enc-dev librav1e-dev
+        libsvtav1enc-dev librav1e-dev libxcb1-dev
       build-script: |
         set -eux
 

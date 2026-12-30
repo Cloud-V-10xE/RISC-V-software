@@ -45,7 +45,43 @@ on:
     - cron: "0 02 25 * *"
 
 jobs:
+  # A job of its own on GitHub's machine: there the lookup can use the job's
+  # login without handing it to the build script.
+  get-version:
+    runs-on: ubuntu-latest
+    outputs:
+      calico_version: ${{ steps.version.outputs.calico_version }}
+    steps:
+      - name: Resolve the Calico version to build
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # With pipefail a refusal stops here and is not taken for "no asset".
+          set -euxo pipefail
+          # Felix must match the Calico version build-calico.yaml already
+          # published — never independently resolve "latest Calico" here. Two
+          # workflows each chasing "latest" on their own schedule can drift by a
+          # release if one runs and a new Calico version ships before the other
+          # runs; a version-mismatched Felix next to a different calicoctl/typha
+          # is a real compatibility risk in a production control plane. Reading
+          # our own published asset name guarantees exact agreement.
+          CALICO_VERSION=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            | jq -r '[.[].assets[].name
+                      | select(test("^calico-[0-9][^-]*-riscv64-linux\\.tar\\.gz$"))
+                      | capture("^calico-(?<v>[0-9][^-]*)-riscv64-linux\\.tar\\.gz$").v]
+                     | sort_by(split(".") | map(tonumber? // 0)) | last // empty')
+          [ -n "$CALICO_VERSION" ] || {
+            echo "::error::No published calico-*-riscv64-linux.tar.gz asset found." >&2
+            echo "Run build-calico.yaml first — Felix is built to match whatever" >&2
+            echo "Calico version is already published, not to some independently" >&2
+            echo "resolved 'latest'." >&2
+            exit 1
+          }
+          echo "calico_version=$CALICO_VERSION" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: get-version
     permissions:
       contents: write
       actions: write
@@ -68,32 +104,14 @@ jobs:
       # Deliberately NOT clang/llvm/bpftool: those compile the eBPF *programs*,
       # which this build does not do (see the file header above).
       apt-packages: >-
-        build-essential pkg-config libelf-dev zlib1g-dev libpcap-dev git xz-utils jq
+        build-essential pkg-config libelf-dev zlib1g-dev libpcap-dev git xz-utils jq file
       go-version: latest
       timeout-minutes: 120
       build-script: |
         set -eux
 
-        # Felix must match the Calico version build-calico.yaml already
-        # published — never independently resolve "latest Calico" here. Two
-        # workflows each chasing "latest" on their own schedule can drift by a
-        # release if one runs and a new Calico version ships before the other
-        # runs; a version-mismatched Felix next to a different calicoctl/typha
-        # is a real compatibility risk in a production control plane. Reading
-        # our own published asset name guarantees exact agreement.
-        CALICO_VERSION=$(curl -fsSL --retry 5 --retry-delay 10 \
-          "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
-          | jq -r '[.[].assets[].name
-                    | select(test("^calico-[0-9][^-]*-riscv64-linux\\.tar\\.gz$"))
-                    | capture("^calico-(?<v>[0-9][^-]*)-riscv64-linux\\.tar\\.gz$").v]
-                   | sort_by(split(".") | map(tonumber? // 0)) | last // empty')
-        [ -n "$CALICO_VERSION" ] || {
-          echo "::error::No published calico-*-riscv64-linux.tar.gz asset found." >&2
-          echo "Run build-calico.yaml first — Felix is built to match whatever" >&2
-          echo "Calico version is already published, not to some independently" >&2
-          echo "resolved 'latest'." >&2
-          exit 1
-        }
+        # The published Calico version, see the get-version job above.
+        CALICO_VERSION="${{ needs.get-version.outputs.calico_version }}"
         CALICO_TAG="v${CALICO_VERSION}"
         echo "Building Felix to match the published Calico ${CALICO_TAG}"
 

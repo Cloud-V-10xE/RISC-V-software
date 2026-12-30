@@ -33,7 +33,9 @@ jobs:
       timeout-minutes: 180
       # gcc-14 explicitly: noble defaults to GCC 13, which is too old for the
       # RVV intrinsics llama.cpp's riscv64_v variant uses.
-      apt-packages: build-essential git cmake ninja-build pkg-config gcc-14 g++-14 libcurl4-openssl-dev file
+      # libssl-dev: without it the build is green too, but the programs cannot download
+      # models over HTTPS.
+      apt-packages: build-essential git cmake ninja-build pkg-config gcc-14 g++-14 libcurl4-openssl-dev libssl-dev file
       build-script: |
         set -eux
         LLAMA_REPO="https://github.com/ggml-org/llama.cpp.git"

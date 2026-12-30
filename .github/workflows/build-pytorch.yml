@@ -7,11 +7,10 @@ on:
 
 jobs:
   build:
-    # Back on RISCV64 now that the self-hosted fleet is attached to that label.
-    # It was moved off it once before, when the label had no runners and this
-    # job sat queued until GitHub killed it at "24h0m0s awaiting a runner" — so
-    # check that runners are actually registered before relying on it.
-    runs-on: RISCV64
+    # Served by the Cloud-V GitHub App: Odoo starts a fresh runner on the Milk-V
+    # Pioneer for each job, so it is normal that no runner is registered while
+    # nothing runs. If this job stays queued, Odoo says why (Cloud-V > CI jobs).
+    runs-on: milkv-pioneer
     timeout-minutes: 1080
     permissions:
       contents: write

@@ -23,12 +23,20 @@ jobs:
     steps:
       - name: Get latest versions
         id: versions
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "${{ github.event.inputs.etcd_version }}" = "latest" ] || [ -z "${{ github.event.inputs.etcd_version }}" ]; then
-            ETCD_VERSION=$(curl -s https://api.github.com/repos/etcd-io/etcd/releases/latest | jq -r '.tag_name')
+            # Ask with the job's own login. Requests without one are limited per
+            # address, and GitHub's machines share theirs, so it often refuses.
+            ETCD_VERSION=$(gh api repos/etcd-io/etcd/releases/latest --jq '.tag_name')
           else
             ETCD_VERSION="${{ github.event.inputs.etcd_version }}"
           fi
+
+          # Stop here rather than hand an empty or "null" version to the builds.
+          [[ "$ETCD_VERSION" == v[0-9]* ]] \
+            || { echo "::error::No usable etcd version: '$ETCD_VERSION'"; exit 1; }
 
           ETCD_TAG="${ETCD_VERSION#v}"
 
@@ -210,13 +218,13 @@ jobs:
           REPO="${{ secrets.DOCKERHUB_USERNAME }}/etcd"
           TAG="${{ needs.get-versions.outputs.etcd_tag }}"
 
-          docker manifest rm "${REPO}:${TAG}" 2>/dev/null || true
-          docker manifest rm "${REPO}:latest" 2>/dev/null || true
+          # Joined with buildx: "docker manifest create" refuses images that are
+          # lists themselves, and Docker 29 on ubuntu-latest pushes such images.
 
           # Create and push versioned multi-arch manifest
-          docker manifest create "${REPO}:${TAG}" "${REPO}:${TAG}-amd64" "${REPO}:${TAG}-riscv64"
-          docker manifest push "${REPO}:${TAG}"
+          docker buildx imagetools create --tag "${REPO}:${TAG}" \
+            "${REPO}:${TAG}-amd64" "${REPO}:${TAG}-riscv64"
 
           # Create and push latest multi-arch manifest
-          docker manifest create "${REPO}:latest" "${REPO}:latest-amd64" "${REPO}:latest-riscv64"
-          docker manifest push "${REPO}:latest"
+          docker buildx imagetools create --tag "${REPO}:latest" \
+            "${REPO}:latest-amd64" "${REPO}:latest-riscv64"

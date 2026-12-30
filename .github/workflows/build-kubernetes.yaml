@@ -15,23 +15,30 @@ jobs:
     steps:
       - name: Get latest versions
         id: get-versions
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          K8S_TAG=$(curl -s https://api.github.com/repos/kubernetes/kubernetes/tags | \
-            jq -r '.[].name' | \
+          # Ask with the job's own login. Requests without one are limited per
+          # address, and GitHub's machines share theirs, so it often refuses.
+          K8S_TAG=$(gh api repos/kubernetes/kubernetes/tags --jq '.[].name' | \
             grep -v -E 'alpha|beta|rc' | \
             grep '^v1\.' | \
             sort -V | \
             tail -n 1)
 
-          CNI_VERSION=$(curl -s https://api.github.com/repos/containernetworking/plugins/releases/latest | \
-            jq -r '.tag_name')
+          CNI_VERSION=$(gh api repos/containernetworking/plugins/releases/latest --jq '.tag_name')
 
-          FLANNEL_VERSION=$(curl -s https://api.github.com/repos/flannel-io/flannel/releases/latest | \
-            jq -r '.tag_name')
+          FLANNEL_VERSION=$(gh api repos/flannel-io/flannel/releases/latest --jq '.tag_name')
 
           echo "Kubernetes version: $K8S_TAG"
           echo "CNI plugins version: $CNI_VERSION"
           echo "Flannel version: $FLANNEL_VERSION"
+
+          # Stop here rather than hand an empty or "null" version to the builds.
+          for VERSION in "$K8S_TAG" "$CNI_VERSION" "$FLANNEL_VERSION"; do
+            [[ "$VERSION" == v[0-9]* ]] \
+              || { echo "::error::A version above is missing"; exit 1; }
+          done
 
           echo "k8s_tag=$K8S_TAG" >> "$GITHUB_OUTPUT"
           echo "cni_version=$CNI_VERSION" >> "$GITHUB_OUTPUT"

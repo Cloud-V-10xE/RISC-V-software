@@ -17,9 +17,10 @@ jobs:
     with:
       package-name: Ruby RISC-V
       timeout-minutes: 180
+      # libgmp-dev: without it the build is green too, but big integers are slower.
       apt-packages: >-
         build-essential git wget jq libssl-dev libreadline-dev zlib1g-dev
-        libyaml-dev libgdbm-dev libncurses5-dev libffi-dev autoconf bison ruby
+        libyaml-dev libgdbm-dev libgmp-dev libncurses5-dev libffi-dev autoconf bison ruby
       build-script: |
         set -eux
         # Build from the official release tarball, not a git checkout.

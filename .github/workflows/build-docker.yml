@@ -38,7 +38,7 @@ jobs:
       timeout-minutes: 180
       apt-packages: >-
         build-essential git ca-certificates pkg-config file
-        libseccomp-dev libbtrfs-dev libdevmapper-dev
+        libseccomp-dev libbtrfs-dev libdevmapper-dev libsystemd-dev
       go-version: latest
       build-script: |
         set -eux
@@ -48,25 +48,28 @@ jobs:
 
         # ---- moby (dockerd + docker-proxy) ----------------------------------
         MOBY_REPO="https://github.com/moby/moby.git"
-        # moby tags engine releases as vXX.Y.Z; the "docker-vXX.Y.Z" tags are
-        # the release-bundle markers. Take the plain semver ones.
+        # Since version 29 moby tags engine releases as docker-vXX.Y.Z. The
+        # plain vXX.Y.Z tags end at 28.5.2.
         ENGINE_VERSION=$(git ls-remote --tags --refs "$MOBY_REPO" \
           | awk -F/ '{print $NF}' \
-          | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
-          | sed 's/^v//' \
+          | grep -E '^docker-v[0-9]+\.[0-9]+\.[0-9]+$' \
+          | sed 's/^docker-v//' \
           | sort -V | tail -n1)
         [ -n "$ENGINE_VERSION" ] || { echo "Could not resolve a moby tag" >&2; exit 1; }
         echo "Docker Engine: $ENGINE_VERSION"
 
         rm -rf "$GITHUB_WORKSPACE/moby-src"
-        git clone --depth=1 --branch "v${ENGINE_VERSION}" "$MOBY_REPO" \
+        git clone --depth=1 --branch "docker-v${ENGINE_VERSION}" "$MOBY_REPO" \
           "$GITHUB_WORKSPACE/moby-src"
         cd "$GITHUB_WORKSPACE/moby-src"
 
         MOBY_REV=$(git rev-parse --short HEAD)
-        MOBY_LDFLAGS="-X github.com/docker/docker/dockerversion.Version=${ENGINE_VERSION} \
-          -X github.com/docker/docker/dockerversion.GitCommit=${MOBY_REV} \
-          -X github.com/docker/docker/dockerversion.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        # Ask Go for the module path, it changed with version 29. A wrong path
+        # gives no error, only a dockerd that does not know its version.
+        MOBY_PKG="$(go list -m)/dockerversion"
+        MOBY_LDFLAGS="-X ${MOBY_PKG}.Version=${ENGINE_VERSION} \
+          -X ${MOBY_PKG}.GitCommit=${MOBY_REV} \
+          -X ${MOBY_PKG}.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
         # seccomp/apparmor/journald match what the official static builds use.
         CGO_ENABLED=1 go build -trimpath \
@@ -93,6 +96,10 @@ jobs:
           "$GITHUB_WORKSPACE/cli-src"
         cd "$GITHUB_WORKSPACE/cli-src"
 
+        # docker/cli has vendor.mod and vendor.sum instead of go.mod and go.sum.
+        # Link them, as its own scripts/with-go-mod.sh does.
+        [ -f go.mod ] || { ln -s vendor.mod go.mod; ln -s vendor.sum go.sum; }
+
         CLI_REV=$(git rev-parse --short HEAD)
         CGO_ENABLED=0 go build -trimpath \
           -ldflags "-s -w \
@@ -107,8 +114,8 @@ jobs:
           file "$PREFIX/bin/$b" | grep -q "RISC-V" \
             || { echo "$b is not a RISC-V binary" >&2; exit 1; }
         done
-        "$PREFIX/bin/docker" --version
-        "$PREFIX/bin/dockerd" --version
+        "$PREFIX/bin/docker" --version | grep -F "$CLI_VERSION"
+        "$PREFIX/bin/dockerd" --version | grep -F "$ENGINE_VERSION"
 
         ASSET_NAME="docker-${ENGINE_VERSION}-riscv64-linux.tar.gz"
         ASSET_PATH="$GITHUB_WORKSPACE/${ASSET_NAME}"

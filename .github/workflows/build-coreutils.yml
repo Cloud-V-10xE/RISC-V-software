@@ -16,9 +16,13 @@ jobs:
     uses: ./.github/workflows/_build-package.yaml
     with:
       package-name: coreutils RISC-V
+      # zstd: since 9.13 bootstrap stops without this program. libselinux1-dev: for
+      # ls -Z, chcon and runcon. libssl-dev and libgmp-dev: faster checksums and big
+      # numbers. Without these three the build is green too.
       apt-packages: >-
         build-essential libatomic1 flex bison make git autoconf automake
-        gettext autopoint gperf texinfo wget python3
+        gettext autopoint gperf texinfo wget python3 zstd
+        libselinux1-dev libssl-dev libgmp-dev
       setup-script: |
         set -eux
         mkdir -p "$GITHUB_WORKSPACE/installed_binaries"

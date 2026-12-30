@@ -27,7 +27,9 @@ jobs:
     with:
       package-name: x265 RISC-V
       timeout-minutes: 90
-      apt-packages: build-essential git cmake ninja-build pkg-config file
+      # gcc-14: the RISC-V vector code of x265 does not compile with GCC 13, the default
+      # of Ubuntu 24.04.
+      apt-packages: build-essential git cmake ninja-build pkg-config gcc-14 g++-14 file
       build-script: |
         set -eux
         X265_REPO="https://bitbucket.org/multicoreware/x265_git.git"
@@ -59,6 +61,8 @@ jobs:
         # so the resulting binary stays portable to non-vector boards.
         cmake ../source -G Ninja \
           -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_C_COMPILER=gcc-14 \
+          -DCMAKE_CXX_COMPILER=g++-14 \
           -DCMAKE_INSTALL_PREFIX="$PREFIX" \
           -DENABLE_SHARED=ON \
           -DENABLE_RVV=ON \

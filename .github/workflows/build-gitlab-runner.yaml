@@ -67,7 +67,7 @@ jobs:
   build-riscv64:
     # Self-hosted Milk-V Pioneer fleet: needs the local Docker daemon for
     # docker build/push, same as build-calico-node.yaml/build-calico-cni.yaml.
-    runs-on: RISCV64
+    runs-on: milkv-pioneer
     timeout-minutes: 60
     permissions:
       contents: read
@@ -91,6 +91,17 @@ jobs:
         uses: ./.github/actions/build-environment
         with:
           package-name: GitLab Runner (riscv64)
+
+      - name: Install build dependencies
+        run: |
+          # The riscv64 mirrors fail now and then, so try three times.
+          for attempt in 1 2 3; do
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends \
+              file && exit 0
+            echo "apt-get failed (attempt $attempt), retrying in 30s..." >&2
+            sleep 30
+          done
+          exit 1
 
       - name: Login to Docker Hub
         run: |

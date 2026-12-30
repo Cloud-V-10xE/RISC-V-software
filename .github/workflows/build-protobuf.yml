@@ -23,12 +23,13 @@ jobs:
         # CMake FetchContent which requires network at configure time.
         # The self-hosted runner blocks outbound CMake downloads so we
         # pin to the latest v26.x which still bundles abseil as a submodule.
-        LATEST=$(curl -s "https://api.github.com/repos/protocolbuffers/protobuf/releases?per_page=100" \
-          | jq -r '[.[] | select(.prerelease == false) | select(.tag_name | startswith("v26."))] | .[0].tag_name')
-        if [ -z "$LATEST" ] || [ "$LATEST" = "null" ]; then
-          LATEST=$(curl -s "https://api.github.com/repos/protocolbuffers/protobuf/releases?per_page=100" \
-            | jq -r '[.[] | select(.prerelease == false) | select(.tag_name | startswith("v25."))] | .[0].tag_name')
-        fi
+        #
+        # Read the tags with git. Without a login GitHub's API refuses too often.
+        LATEST=$(git ls-remote --tags --refs https://github.com/protocolbuffers/protobuf.git \
+          | awk -F/ '{print $NF}' \
+          | grep -E '^v26\.[0-9]+$' \
+          | sort -V | tail -n1)
+        [ -n "$LATEST" ] || { echo "Could not resolve a Protobuf v26 tag" >&2; exit 1; }
         VERSION="${LATEST#v}"
         echo "Building Protobuf: $LATEST"
 
