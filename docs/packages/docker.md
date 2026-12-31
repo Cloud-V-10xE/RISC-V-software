@@ -26,7 +26,7 @@ This package deliberately builds **only what is actually missing**. Compose, Bui
 
 ```bash
 wget https://github.com/Cloud-V-10xE/RISC-V-software/releases/latest/download/docker-<version>-riscv64-linux.tar.gz
-tar -xzf docker-<version>-riscv64-linux.tar.gz -C /usr/local/
+sudo tar -xzf docker-<version>-riscv64-linux.tar.gz -C /usr/local/ --no-same-owner
 dockerd --version
 ```
 

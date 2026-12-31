@@ -43,19 +43,26 @@ jobs:
           "$GITHUB_WORKSPACE/dav1d-src"
         cd "$GITHUB_WORKSPACE/dav1d-src"
 
-        PREFIX="$GITHUB_WORKSPACE/dav1d-install"
-        rm -rf "$PREFIX"
+        # Users unpack the package into /usr/local, so build for that place and install
+        # into a staging folder.
+        STAGE="$GITHUB_WORKSPACE/dav1d-install"
+        PREFIX="$STAGE/usr/local"
+        rm -rf "$STAGE"
 
         # No -march here on purpose. dav1d gates its RVV assembly behind
         # `.option arch, +v` plus runtime detection, so a generic build runs
         # on both RVV-1.0 parts and on T-Head XTheadVector boards
         # (JH7110/VisionFive 2). Baking in rv64gcv would SIGILL on the latter.
+        #
+        # The rpath lets the program find the library of its own package. Without
+        # it, dav1d does not start here, or it quietly uses Ubuntu's older library.
         meson setup build \
-          --prefix="$PREFIX" \
+          --prefix=/usr/local \
           --buildtype=release \
-          --default-library=both
+          --default-library=both \
+          -Dc_link_args='-Wl,-rpath,$ORIGIN/../lib/riscv64-linux-gnu'
         ninja -C build
-        ninja -C build install
+        DESTDIR="$STAGE" ninja -C build install
 
         # Confirm the RVV assembly was actually assembled in, rather than
         # silently skipped by an assembler too old for `.option arch, +v`.
@@ -73,4 +80,6 @@ jobs:
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        /usr/local/bin/dav1d --version
       trigger-pages: true

@@ -40,18 +40,23 @@ jobs:
         SRCDIR=$(basename "$TARBALL" .tar.gz)
 
         cd "$SRCDIR"
+        # Users unpack the package into /usr/local, so build for that place and install
+        # into a staging folder.
+        STAGE="$GITHUB_WORKSPACE/sqlite-install"
         ./configure \
-          --prefix="$GITHUB_WORKSPACE/sqlite-install" \
+          --prefix=/usr/local \
           --enable-readline \
           --enable-fts5
         make -j$(nproc)
-        make install
+        make install DESTDIR="$STAGE"
 
-        "$GITHUB_WORKSPACE/sqlite-install/bin/sqlite3" --version
+        "$STAGE/usr/local/bin/sqlite3" --version
 
         ASSET_NAME="sqlite-${VERSION}-riscv64-linux.tar.gz"
         ASSET_PATH="$GITHUB_WORKSPACE/${ASSET_NAME}"
-        tar -czf "$ASSET_PATH" -C "$GITHUB_WORKSPACE/sqlite-install" .
+        tar -czf "$ASSET_PATH" -C "$STAGE/usr/local" .
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        /usr/local/bin/sqlite3 :memory: 'create virtual table t using fts5(x); select sqlite_version();'

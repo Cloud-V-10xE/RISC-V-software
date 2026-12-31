@@ -36,15 +36,22 @@ jobs:
           "$GITHUB_WORKSPACE/zstd-src"
 
         cd "$GITHUB_WORKSPACE/zstd-src"
-        make -j$(nproc) PREFIX="$GITHUB_WORKSPACE/zstd-install"
-        make install PREFIX="$GITHUB_WORKSPACE/zstd-install"
+        # Users unpack the package into /usr/local, so build for that place and install
+        # into a staging folder.
+        STAGE="$GITHUB_WORKSPACE/zstd-install"
+        make -j$(nproc) PREFIX=/usr/local
+        make install PREFIX=/usr/local DESTDIR="$STAGE"
 
-        "$GITHUB_WORKSPACE/zstd-install/bin/zstd" --version
+        "$STAGE/usr/local/bin/zstd" --version
 
         ASSET_NAME="zstd-${VERSION}-riscv64-linux.tar.gz"
         ASSET_PATH="$GITHUB_WORKSPACE/${ASSET_NAME}"
-        tar -czf "$ASSET_PATH" -C "$GITHUB_WORKSPACE/zstd-install" .
+        tar -czf "$ASSET_PATH" -C "$STAGE/usr/local" .
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        for FORMAT in zstd gzip xz; do
+          echo "$FORMAT works" | /usr/local/bin/zstd --format=$FORMAT | /usr/local/bin/zstd -d
+        done
       trigger-pages: true

@@ -13,7 +13,7 @@ That version gap matters more than usual, because PLCT Lab's RVV 1.0 work — tr
 ## Installation
 
 ```bash
-sudo tar -xzf box64-<version>-riscv64-linux.tar.gz -C /usr/local/
+sudo tar -xzf box64-<version>-riscv64-linux.tar.gz -C /usr/local/ --no-same-owner
 box64 --version
 ```
 

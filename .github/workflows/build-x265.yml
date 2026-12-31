@@ -52,25 +52,31 @@ jobs:
           || { echo "::error::x265 $VERSION has no source/common/riscv64 — RVV backend absent"; exit 1; }
         echo "riscv64 asm files: $(ls source/common/riscv64 | wc -l)"
 
-        PREFIX="$GITHUB_WORKSPACE/x265-install"
-        rm -rf "$PREFIX" build
+        # Users unpack the package into /usr/local, so build for that place and install
+        # into a staging folder.
+        STAGE="$GITHUB_WORKSPACE/x265-install"
+        PREFIX="$STAGE/usr/local"
+        rm -rf "$STAGE" build
         mkdir -p build && cd build
 
         # ENABLE_RVV and RISCV64_RUNTIME_CPU_DETECT both default to ON, and
         # x265 confines -march=rv64gcv to the intrinsic translation units only,
         # so the resulting binary stays portable to non-vector boards.
+        #
+        # The rpath lets the program find the library of its own package. $ORIGIN is
+        # the folder of the program.
         cmake ../source -G Ninja \
           -DCMAKE_BUILD_TYPE=Release \
           -DCMAKE_C_COMPILER=gcc-14 \
           -DCMAKE_CXX_COMPILER=g++-14 \
-          -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+          -DCMAKE_INSTALL_PREFIX=/usr/local \
+          -DCMAKE_INSTALL_RPATH='$ORIGIN/../lib' \
           -DENABLE_SHARED=ON \
           -DENABLE_RVV=ON \
           -DRISCV64_RUNTIME_CPU_DETECT=ON
         ninja
-        ninja install
+        DESTDIR="$STAGE" ninja install
 
-        export LD_LIBRARY_PATH="$PREFIX/lib:${LD_LIBRARY_PATH:-}"
         "$PREFIX/bin/x265" --version
         file "$PREFIX/bin/x265" | grep -q "RISC-V" \
           || { echo "x265 is not a RISC-V binary" >&2; exit 1; }
@@ -81,4 +87,6 @@ jobs:
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        /usr/local/bin/x265 --version
       trigger-pages: true

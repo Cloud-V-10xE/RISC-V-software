@@ -8,11 +8,17 @@ PyPI does not distribute riscv64 wheels for PyTorch. Building from source requir
 
 ## Installation
 
+The wheel targets Python 3.12, the version shipped with Ubuntu 24.04. Ubuntu permits `pip install` only inside a virtual environment:
+
 ```bash
-wget https://github.com/Cloud-V-10xE/RISC-V-software/releases/latest/download/pytorch-<version>-riscv64-linux.tar.gz
-tar -xzf pytorch-<version>-riscv64-linux.tar.gz
-pip install torch-*.whl
+sudo apt-get install python3-venv python3-numpy libopenblas0 libgomp1
+/usr/bin/python3 -m venv --system-site-packages ~/ml
+~/ml/bin/pip install --upgrade pip
+wget https://github.com/Cloud-V-10xE/RISC-V-software/releases/latest/download/torch-<version>-cp312-cp312-linux_riscv64.whl
+~/ml/bin/pip install torch-<version>-cp312-cp312-linux_riscv64.whl
 ```
+
+Run your programs with `~/ml/bin/python`.
 
 ## Usage
 

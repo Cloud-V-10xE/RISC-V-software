@@ -41,13 +41,15 @@ jobs:
         SRC_REV=$(git rev-parse --short HEAD)
         echo "Building LJRV at $SRC_REV"
 
-        PREFIX="$GITHUB_WORKSPACE/luajit-install"
-        rm -rf "$PREFIX"
+        STAGE="$GITHUB_WORKSPACE/luajit-install"
+        PREFIX="$STAGE/usr/local"
+        rm -rf "$STAGE"
 
-        # PREFIX has to be identical for build and install: it is baked into
-        # the binary's default module search paths at compile time.
-        make -j"$(nproc)" PREFIX="$PREFIX"
-        make install PREFIX="$PREFIX"
+        # The PREFIX of make is baked into the program: LuaJIT looks for its own Lua
+        # files there. So it has to be the place where users unpack the package, for
+        # build and install. DESTDIR is only the staging folder.
+        make -j"$(nproc)" PREFIX=/usr/local
+        make install PREFIX=/usr/local DESTDIR="$STAGE"
 
         # `make install` lays down a versioned name (luajit-2.1.x) and, in some
         # revisions, a plain `luajit` symlink. Guarantee the plain name exists
@@ -82,4 +84,8 @@ jobs:
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        /usr/local/bin/luajit -v
+        # This needs the Lua files of the package too, not only the program.
+        /usr/local/bin/luajit -bl -e 'print(1)'
       trigger-pages: true

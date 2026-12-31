@@ -4,13 +4,13 @@ Grafana Loki is a horizontally scalable log aggregation system, designed to be c
 
 ## Why prebuilt for RISC-V?
 
-This is an unusual case: **Loki already builds cleanly for riscv64 upstream — the binary just never gets published.**
+This is an unusual case: **Loki already builds cleanly for riscv64 upstream, but its stable releases do not include the binary yet.**
 
 - `crosscompile.mk` lists `linux/riscv64` in `CROSS_BUILD_PLATFORMS`
 - [PR #21597](https://github.com/grafana/loki/pull/21597) — *"feat(ci): Include linux/riscv64 Loki build in releases"* — was merged in April 2026 after the maintainers discussed and agreed
 - The riscv64 build step passes in their release CI
 
-Despite that, every recent Loki release carries 47 assets and **none of them is riscv64**.
+The release candidates of Loki 4.0 are the first to include a riscv64 binary of the server (`loki-linux-riscv64`). The stable 3.x releases contain none.
 
 There is no distro fallback either. Be careful when searching: the package named `loki` in Debian is version 2.4.7.4 and is **unrelated MCMC linkage-analysis software**, not Grafana Loki (which is at v3.x).
 
@@ -18,7 +18,7 @@ There is no distro fallback either. Be careful when searching: the package named
 
 ```bash
 wget https://github.com/Cloud-V-10xE/RISC-V-software/releases/latest/download/loki-<version>-riscv64-linux.tar.gz
-tar -xzf loki-<version>-riscv64-linux.tar.gz -C /usr/local/
+sudo tar -xzf loki-<version>-riscv64-linux.tar.gz -C /usr/local/ --no-same-owner
 loki -version
 ```
 

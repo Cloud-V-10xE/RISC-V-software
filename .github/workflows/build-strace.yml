@@ -16,8 +16,9 @@ jobs:
     uses: ./.github/workflows/_build-package.yaml
     with:
       package-name: strace RISC-V
-      # libselinux1-dev: without it the build is green too, but --secontext is missing.
-      apt-packages: build-essential make git autoconf automake wget python3 libselinux1-dev
+      # Without these two the build is green too. libselinux1-dev is for --secontext,
+      # libncurses-dev lets strace ask whether the terminal can show colours.
+      apt-packages: build-essential make git autoconf automake wget python3 libselinux1-dev libncurses-dev
       setup-script: |
         set -eux
         mkdir -p "$GITHUB_WORKSPACE/installed_binaries"
@@ -54,4 +55,6 @@ jobs:
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        /usr/local/bin/strace -V
       trigger-pages: true

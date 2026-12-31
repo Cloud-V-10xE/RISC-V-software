@@ -16,7 +16,7 @@ This build uses the [PLCT Lab LJRV patchset](https://github.com/plctlab/LuaJIT) 
 
 ```bash
 wget https://github.com/Cloud-V-10xE/RISC-V-software/releases/latest/download/luajit-<version>-riscv64-linux.tar.gz
-tar -xzf luajit-<version>-riscv64-linux.tar.gz -C /usr/local/
+sudo tar -xzf luajit-<version>-riscv64-linux.tar.gz -C /usr/local/ --no-same-owner
 luajit -v
 ```
 

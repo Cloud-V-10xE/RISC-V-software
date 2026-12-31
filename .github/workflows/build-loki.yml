@@ -111,4 +111,8 @@ jobs:
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        /usr/local/bin/loki -version
+        /usr/local/bin/logcli --version
+        /usr/local/bin/loki-canary -version
       trigger-pages: true

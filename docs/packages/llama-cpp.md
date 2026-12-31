@@ -14,6 +14,13 @@ It is also absent from Debian trixie and from Ubuntu entirely.
 
 Built with `GGML_CPU_ALL_VARIANTS=ON` and `GGML_BACKEND_DL=ON`, which compiles both the scalar and RVV backends as loadable modules and selects between them at runtime. One tarball stays correct on non-vector boards and upgrades itself to RVV where the hardware supports it.
 
+## Installation
+
+```bash
+wget https://github.com/Cloud-V-10xE/RISC-V-software/releases/latest/download/llama-cpp-<version>-riscv64-linux.tar.gz
+sudo tar -xzf llama-cpp-<version>-riscv64-linux.tar.gz -C /usr/local/ --no-same-owner
+```
+
 ## License
 
 MIT — https://github.com/ggml-org/llama.cpp/blob/master/LICENSE

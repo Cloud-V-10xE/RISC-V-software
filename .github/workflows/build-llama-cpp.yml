@@ -54,8 +54,11 @@ jobs:
           "$GITHUB_WORKSPACE/llama-src"
         cd "$GITHUB_WORKSPACE/llama-src"
 
-        PREFIX="$GITHUB_WORKSPACE/llama-install"
-        rm -rf "$PREFIX" build
+        # Users unpack the package into /usr/local, so build for that place and install
+        # into a staging folder.
+        STAGE="$GITHUB_WORKSPACE/llama-install"
+        PREFIX="$STAGE/usr/local"
+        rm -rf "$STAGE" build
 
         # GGML_CPU_ALL_VARIANTS + GGML_BACKEND_DL is the key combination: it
         # builds both the rv64gc and rv64gc_v backends as loadable modules and
@@ -65,9 +68,13 @@ jobs:
         #
         # Never set a bare -march=rv64gcv on a redistributable artifact — it
         # SIGILLs on the most common RISC-V SBCs.
+        #
+        # The rpath lets programs, libraries and the backends in bin/ find the libraries
+        # of this package. $ORIGIN is the folder of the file itself.
         cmake -B build -G Ninja \
           -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+          -DCMAKE_INSTALL_PREFIX=/usr/local \
+          -DCMAKE_INSTALL_RPATH='$ORIGIN;$ORIGIN/../lib' \
           -DCMAKE_C_COMPILER=gcc-14 \
           -DCMAKE_CXX_COMPILER=g++-14 \
           -DGGML_CPU_ALL_VARIANTS=ON \
@@ -77,10 +84,9 @@ jobs:
           -DLLAMA_CURL=ON \
           -DBUILD_SHARED_LIBS=ON
         cmake --build build --config Release -j"$(nproc)"
-        cmake --install build
+        DESTDIR="$STAGE" cmake --install build
 
-        export LD_LIBRARY_PATH="$PREFIX/lib:${LD_LIBRARY_PATH:-}"
-        "$PREFIX/bin/llama-cli" --version 2>&1 | head -5 || true
+        "$PREFIX/bin/llama-cli" --version
         file "$PREFIX/bin/llama-cli" | grep -q "RISC-V" \
           || { echo "llama-cli is not a RISC-V binary" >&2; exit 1; }
 
@@ -93,4 +99,9 @@ jobs:
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        /usr/local/bin/llama-cli --version
+        # The programs load these files themselves, and say nothing if that fails.
+        LIBRARIES=$(ldd /usr/local/bin/libggml-*.so)
+        if grep 'not found' <<< "$LIBRARIES"; then exit 1; fi
       trigger-pages: true

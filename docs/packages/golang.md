@@ -4,13 +4,14 @@ Go is a statically typed, compiled language designed for simplicity and concurre
 
 ## Why prebuilt for RISC-V?
 
-The official Go releases at go.dev/dl do not include riscv64 binaries. Every Go-based project (Helm, containerd, fzf, etc.) requires a Go toolchain to build. This prebuilt binary enables Go development and bootstraps building other Go projects on RISC-V hardware.
+This is no longer necessary: the Go project has published riscv64 builds on go.dev/dl since Go 1.21, and this repository no longer builds Go.
 
 ## Installation
 
 ```bash
-wget https://github.com/Cloud-V-10xE/RISC-V-software/releases/latest/download/golang-<version>-riscv64-linux.tar.gz
-sudo tar -xzf golang-<version>-riscv64-linux.tar.gz -C /usr/local/
+wget https://go.dev/dl/go<version>.linux-riscv64.tar.gz
+sudo rm -rf /usr/local/go
+sudo tar -xzf go<version>.linux-riscv64.tar.gz -C /usr/local/ --no-same-owner
 export PATH=/usr/local/go/bin:$PATH
 ```
 

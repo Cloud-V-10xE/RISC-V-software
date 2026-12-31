@@ -45,19 +45,24 @@ jobs:
           "$GITHUB_WORKSPACE/svtav1-src"
         cd "$GITHUB_WORKSPACE/svtav1-src"
 
-        PREFIX="$GITHUB_WORKSPACE/svtav1-install"
-        rm -rf "$PREFIX"
+        # Users unpack the package into /usr/local, so build for that place and install
+        # into a staging folder.
+        STAGE="$GITHUB_WORKSPACE/svtav1-install"
+        PREFIX="$STAGE/usr/local"
+        rm -rf "$STAGE"
         mkdir -p Build && cd Build
 
+        # The rpath lets the program find the library of its own package. $ORIGIN is
+        # the folder of the program.
         cmake .. -G Ninja \
           -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+          -DCMAKE_INSTALL_PREFIX=/usr/local \
+          -DCMAKE_INSTALL_RPATH='$ORIGIN/../lib' \
           -DBUILD_SHARED_LIBS=ON \
           -DBUILD_TESTING=OFF
         ninja
-        ninja install
+        DESTDIR="$STAGE" ninja install
 
-        export LD_LIBRARY_PATH="$PREFIX/lib:${LD_LIBRARY_PATH:-}"
         "$PREFIX/bin/SvtAv1EncApp" --version
         file "$PREFIX/bin/SvtAv1EncApp" | grep -q "RISC-V" \
           || { echo "SvtAv1EncApp is not a RISC-V binary" >&2; exit 1; }
@@ -68,4 +73,6 @@ jobs:
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        /usr/local/bin/SvtAv1EncApp --version
       trigger-pages: true

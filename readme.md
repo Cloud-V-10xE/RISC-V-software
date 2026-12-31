@@ -36,8 +36,12 @@ Visit the [package archive](https://cloud-v-10xe.github.io/RISC-V-software/) and
 ```bash
 # Example: install the latest GCC
 wget https://github.com/Cloud-V-10xE/RISC-V-software/releases/download/<tag>/gcc-<version>-riscv64-linux.tar.gz
-tar -xzf gcc-<version>-riscv64-linux.tar.gz -C /usr/local/
+sudo tar -xzf gcc-<version>-riscv64-linux.tar.gz -C /usr/local/ --no-same-owner
 ```
+
+All packages are built on Ubuntu 24.04 for installation in `/usr/local`. Some require additional
+Ubuntu libraries or a further installation step; the guide for each package in
+[docs/packages](docs/packages/) lists them.
 
 ### Verify what you downloaded
 

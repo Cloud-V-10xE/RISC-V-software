@@ -56,40 +56,55 @@ Add `.github/workflows/build-mypackage.yml`. Use an existing workflow as a
 template — `build-cmake.yml` or `build-ninja.yml` are the cleanest examples
 for simple builds.
 
-Key requirements for every workflow:
+The workflow passes your scripts to `_build-package.yaml`, which handles everything common
+to all packages, from the runner to the release:
 
 ```yaml
 # Correct trigger — no push trigger
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 0 X * *"   # pick a day not used by another workflow
+    - cron: "0 02 X * *"   # pick a day not used by another workflow
 
 jobs:
   build:
-    runs-on: milkv-pioneer
-    steps:
-      # Always clean workspace first on RISCV64
-      - name: Clean workspace with elevated permissions
-        run: |
-          sudo rm -rf "$GITHUB_WORKSPACE"
-          mkdir -p "$GITHUB_WORKSPACE"
+    permissions:
+      contents: write
+      actions: write
+      id-token: write      # attest-build-provenance
+      attestations: write  # attest-build-provenance
+    uses: ./.github/workflows/_build-package.yaml
+    with:
+      package-name: My Package RISC-V
+      apt-packages: build-essential git
+      build-script: |
+        set -eux
+        # ... find VERSION, fetch the source, cd into it ...
+        STAGE="$GITHUB_WORKSPACE/mypackage-install"
+        ./configure --prefix=/usr/local
+        make -j"$(nproc)"
+        make install DESTDIR="$STAGE"
 
-      # Always upload artifact
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: mypackage-VERSION-riscv64-linux.tar.gz
-          path: /path/to/tarball
-
-      # Always trigger pages at the end
-      - name: Trigger Pages update
-        if: success()
-        uses: peter-evans/repository-dispatch@v3
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          event-type: update-pages
+        ASSET_NAME="mypackage-${VERSION}-riscv64-linux.tar.gz"
+        ASSET_PATH="$GITHUB_WORKSPACE/${ASSET_NAME}"
+        tar -czf "$ASSET_PATH" -C "$STAGE/usr/local" .
+        echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
+        echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        /usr/local/bin/mypackage --version
+      trigger-pages: true
 ```
+
+**Users unpack the archive into `/usr/local`.** Many programs record the
+prefix they were configured with, so configure for `/usr/local` and install into a staging
+directory with `DESTDIR`. A package configured for the build directory works only there.
+
+**The `check-script`** contains commands that a user would run. After the build,
+`.github/scripts/check-package.sh` unpacks the archive into `/usr/local`, hides the build
+directory and runs them. If one fails, the package is not published, and the run keeps it
+for 14 days as `refused-<asset name>`. Use full paths, because the build machine may have
+its own version of the program, and choose commands that exercise more than the program
+itself: its libraries, modules or header files.
 
 **Asset naming convention:** `<id>-<version>-riscv64-linux.tar.gz`
 
@@ -144,11 +159,14 @@ These rules apply to all RISCV64 build workflows:
 - Clean the workspace with `sudo rm -rf "$GITHUB_WORKSPACE"` as the first step
 - Use `make -j$(nproc)` for parallel builds
 - Quote all variable expansions: `"$GITHUB_WORKSPACE"` not `$GITHUB_WORKSPACE`
-- Install `jq` explicitly if you use it — it is not installed by default
+- List every tool and library the build needs in `apt-packages`. On `milkv-pioneer` each job starts in a new container with `git`, `curl`, `jq`, `sudo` and Docker, but without a compiler, `make` or `python3`
 - Use `--depth=1` for git clones to save time and disk space
 - Name tarballs `<id>-<version>-riscv64-linux.tar.gz`
+- Build for `/usr/local` and install into a staging directory with `DESTDIR`
+- Let programs find the libraries of their own package through an rpath relative to `$ORIGIN`, the directory of the program: `-DCMAKE_INSTALL_RPATH='$ORIGIN/../lib'` with CMake, otherwise `export LD_RUN_PATH='$ORIGIN/../lib'` before the build. `LD_RUN_PATH` has no effect if the build sets an rpath of its own, as libtool does. Verify the result with `readelf -d <program>`
 
 **Don't:**
+- Set `LD_LIBRARY_PATH` to test the finished program — it hides the fact that users cannot start it
 - Add a `push` trigger — it causes multi-hour builds to run on every commit
 - Use `NodeSource` to install Node.js — it doesn't support riscv64; use `apt` instead
 - Use `GOARCH=riscv64` on the RISCV64 runner — you're already on riscv64, it's redundant
@@ -162,10 +180,12 @@ These rules apply to all RISCV64 build workflows:
 | Problem | Cause | Fix |
 |---------|-------|-----|
 | `container is not running` | x86 Docker image on riscv64 host | Remove the `container:` block, run bare metal |
-| `jq: command not found` | jq not installed by default | Add `jq` to `apt-get install` |
+| `<tool>: command not found` | Each job starts in a new container | Add its package to `apt-packages` |
 | `unsupported architecture riscv64` | NodeSource install script | Use `apt-get install nodejs` instead |
 | `building X requires Go 1.2Y or later` | Bootstrap Go too old | Download newer Go bootstrap from `go.dev/dl` |
 | `executable host ruby is required` | No Ruby installed for bootstrap | Add `ruby` to apt deps, use `--with-baseruby=$(which ruby)` |
 | `contains("pkg")` returns 0 results on site | Asset filename doesn't match `id` | Rename asset to start with the `id` value |
 | Site shows 0 releases for a package | Trailing comma in `packages.json` | Remove trailing comma, validate with `jq` |
+| `These programs do not find their libraries` | The program has no rpath, or one that points to the build directory | Add an rpath such as `$ORIGIN/../lib`; see `build-x265.yml` or `build-ffmpeg.yml` |
+| `These files send other programs to the build folder` | Configured with the build directory as prefix | Use `--prefix=/usr/local`, then install with `DESTDIR` |
 | `absl::absl_check target not found` | System abseil too old | Use `-DABSL_PROVIDER=module` to use bundled abseil |

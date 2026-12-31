@@ -51,7 +51,8 @@ jobs:
         # LTS ones. Sorted here rather than trusting the file's ordering.
         LTS_VERSION=$(echo "$DIST" | jq -r '.[] | select(.lts != false) | .version' \
           | sed 's/^v//' | sort -V | tail -n1)
-        LATEST_VERSION=$(echo "$DIST" | jq -r '.[].version' \
+        # The index also lists test versions like 27.0.0-alpha.0.5.0. Leave them out.
+        LATEST_VERSION=$(echo "$DIST" | jq -r '.[].version | select(contains("-") | not)' \
           | sed 's/^v//' | sort -V | tail -n1)
         [ -n "$LTS_VERSION" ] && [ -n "$LATEST_VERSION" ] \
           || { echo "Could not resolve Node versions from the dist index" >&2; exit 1; }
@@ -194,6 +195,9 @@ jobs:
 
         "$GITHUB_WORKSPACE/installed_binaries/bin/node" -v
         file "$GITHUB_WORKSPACE/installed_binaries/bin/node"
+        # "node -v" also answers in a Node that crashes in every script, like 24.22.0
+        # to 24.22.3 on RISC-V. So run a real one.
+        "$GITHUB_WORKSPACE/installed_binaries/bin/node" -p '1+1'
 
         # Version taken from the binary itself, not from the variable above, so
         # the filename can never claim something the artifact is not. They must
@@ -227,4 +231,8 @@ jobs:
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        /usr/local/bin/node -p 1+1
+        /usr/local/bin/npm --version
+        /usr/local/bin/npx --version
       trigger-pages: true

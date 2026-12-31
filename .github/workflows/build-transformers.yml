@@ -87,8 +87,8 @@ jobs:
         pip install setuptools>=40.8.0 wheel
         pip install maturin
         pip install numpy packaging
-        echo "Building tokenizers from source..."
-        pip install "tokenizers>=0.22.0,<=0.23.0"
+        # tokenizers comes with the wheel check below: Transformers names the
+        # version it needs, and PyPI has riscv64 wheels of it since 0.23.1.
 
         if [ -f requirements.txt ]; then
           pip install -r requirements.txt

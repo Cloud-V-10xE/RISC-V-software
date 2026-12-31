@@ -27,8 +27,18 @@ combination this packaging deliberately avoids; don't defeat that by manually
 pairing binaries from different releases.
 
 ```bash
-tar -xzf calico-<version>-riscv64-linux.tar.gz -C /usr/local/bin/
-tar -xzf calico-felix-<version>-riscv64-linux.tar.gz -C /usr/local/bin/
+sudo apt-get install libelf1t64 libpcap0.8t64    # required by calico-felix (Ubuntu 24.04)
+sudo tar -xzf calico-<version>-riscv64-linux.tar.gz -C /usr/local/bin/ --no-same-owner
+sudo tar -xzf calico-felix-<version>-riscv64-linux.tar.gz -C /usr/local/bin/ --no-same-owner
+```
+
+The CNI plugin selects its function by its file name and does not run as `cni-plugin`.
+Install it under both names in the directory that Kubernetes uses:
+
+```bash
+sudo mkdir -p /opt/cni/bin
+sudo cp /usr/local/bin/cni-plugin /opt/cni/bin/calico
+sudo cp /usr/local/bin/cni-plugin /opt/cni/bin/calico-ipam
 ```
 
 ## Upstream has no riscv64 support at all
@@ -107,11 +117,10 @@ to be true, and is what this package runs unless you deliberately change it.
 binaries in the same Calico source tree — not one shared binary packaged
 two ways. That distinction, and the exact build paths below, were verified
 against the *real tagged release tree* (checked at v3.32.2) and a real
-`go build` for each, not against Calico's `master` branch: `master` has
-been restructuring towards a single top-level `cmd/calico` combined binary
-that both images could share, but that path does not exist in any tagged
-release yet, and this repo always builds whatever version `build-calico.yaml`
-already published — never `master`.
+`go build` for each, not against Calico's `master` branch. Since version 3.33,
+Calico provides a single `cmd/calico` binary that both images could share. This
+repository remains on 3.32 for now, because the packages above and both images have
+to move to 3.33 together.
 
 | Image | Docker Hub | Matches upstream | Built from | Used as |
 |---|---|---|---|---|

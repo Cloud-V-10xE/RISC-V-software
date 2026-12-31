@@ -10,7 +10,7 @@ No prebuilt riscv64 gRPC binary exists anywhere. gRPC is required by Kubernetes 
 
 ```bash
 wget https://github.com/Cloud-V-10xE/RISC-V-software/releases/latest/download/grpc-<version>-riscv64-linux.tar.gz
-sudo tar -xzf grpc-<version>-riscv64-linux.tar.gz -C /usr/local/
+sudo tar -xzf grpc-<version>-riscv64-linux.tar.gz -C /usr/local/ --no-same-owner
 ```
 
 ## Included Binaries

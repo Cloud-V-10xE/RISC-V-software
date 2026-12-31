@@ -87,4 +87,10 @@ jobs:
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        # The library for C and C++. The build has already installed and imported the wheel.
+        printf '#include <onnxruntime_c_api.h>\n#include <stdio.h>\nint main(void) { return puts(OrtGetApiBase()->GetVersionString()) < 0; }\n' > t.c
+        gcc t.c -I/usr/local/include/onnxruntime/core/session \
+          -L/usr/local/lib -lonnxruntime -Wl,-rpath,/usr/local/lib -o t
+        ./t
       trigger-pages: true

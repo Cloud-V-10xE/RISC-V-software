@@ -51,14 +51,22 @@ jobs:
           -C "$GITHUB_WORKSPACE/ruby-src" --strip-components=1
 
         cd "$GITHUB_WORKSPACE/ruby-src"
+        # --enable-load-relative: Ruby finds its files from the place where it lies.
+        # Without it, ruby, gem, irb and bundle only start in the folder of this build.
+        # With it, Ruby installs directly into DESTDIR, without /usr/local in between.
+        #
+        # --without-git: the source lies inside the checkout of this repository, and
+        # since 4.1 Ruby would show our newest commit and its date as its own.
         ./configure \
-          --prefix="$GITHUB_WORKSPACE/ruby-install" \
+          --prefix=/usr/local \
           --enable-shared \
+          --enable-load-relative \
           --disable-install-doc \
+          --without-git \
           --with-baseruby="$(which ruby)"
 
         make -j"$(nproc)"
-        make install
+        make install DESTDIR="$GITHUB_WORKSPACE/ruby-install"
 
         "$GITHUB_WORKSPACE/ruby-install/bin/ruby" --version
         "$GITHUB_WORKSPACE/ruby-install/bin/gem" --version
@@ -69,3 +77,10 @@ jobs:
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        /usr/local/bin/ruby -ropenssl -rpsych -rzlib -rsocket -e 'puts RUBY_DESCRIPTION'
+        for PROGRAM in gem bundle irb rake; do
+          /usr/local/bin/$PROGRAM --version
+        done
+        # Gems with C code need the header files of Ruby.
+        /usr/local/bin/ruby -rmkmf -e 'exit have_header("ruby.h")'

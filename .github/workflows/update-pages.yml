@@ -59,10 +59,11 @@ jobs:
             --jq '.[].assets[].name' | sort -u > /tmp/published.txt || true
           echo "  $(wc -l < /tmp/published.txt) assets already published"
 
-          # Pages deployments and build logs are not package binaries. Keeping
-          # only the newest artifact per name stops an old rebuild of the same
-          # version from being republished over a newer one.
-          jq -s 'map(select(.name | test("^github-pages-|^build-log|\\.log$") | not))
+          # Pages deployments, build logs and packages that failed their check
+          # (refused-*) are not for users. Keeping only the newest artifact per
+          # name stops an old rebuild of the same version from being republished
+          # over a newer one.
+          jq -s 'map(select(.name | test("^github-pages-|^build-log|^refused-|\\.log$") | not))
                  | group_by(.name) | map(max_by(.created))
                  | sort_by(.created) | reverse' \
             /tmp/artifacts.jsonl > /tmp/candidates.json
@@ -547,11 +548,11 @@ jobs:
                 DOC_FILE="docs/${PKG}/README.md"
               fi
 
-              # About block from docs/
+              # About block from docs/: the first lines of text, up to the first commands
               if [ -n "$DOC_FILE" ]; then
                 echo "<div class='section-title'>About</div>"
                 echo "<div class='doc-block'>"
-                grep -v '^#' "$DOC_FILE" | sed '/^$/d' | head -5 | while read -r LINE; do
+                sed '/^```/,$d; /^#/d; /^$/d' "$DOC_FILE" | head -5 | while read -r LINE; do
                   echo "<p>${LINE}</p>"
                 done
                 echo "</div>"
@@ -725,13 +726,22 @@ jobs:
                       echo "kubectl version --client"
                       echo "kubelet --version"
                     elif echo "$FIRST_ASSET" | grep -q "\.tar\.gz$"; then
-                      printf '\n<span class="comment"># Extract</span>\n'
-                      echo "tar -xzf ${FIRST_ASSET}"
-                      printf '\n<span class="comment"># Install to /usr/local</span>\n'
-                      echo "sudo cp -r * /usr/local/"
+                      case "$FIRST_ASSET" in
+                        onnxruntime-*)
+                          printf '\n<span class="comment"># Contains a Python wheel; see the guide below</span>\n' ;;
+                        *)
+                          # The archives of Calico hold the programs directly, without bin/.
+                          TARGET=/usr/local
+                          case "$FIRST_ASSET" in calico-*) TARGET=/usr/local/bin ;; esac
+                          printf '\n<span class="comment"># Install to %s</span>\n' "$TARGET"
+                          echo "sudo tar -xzf ${FIRST_ASSET} -C ${TARGET} --no-same-owner" ;;
+                      esac
                     elif echo "$FIRST_ASSET" | grep -q "\.whl$"; then
-                      printf '\n<span class="comment"># Install Python wheel</span>\n'
-                      echo "pip install ${FIRST_ASSET}"
+                      printf '\n<span class="comment"># Install the Python wheel in a virtual environment (Ubuntu 24.04)</span>\n'
+                      echo "sudo apt-get install python3-venv python3-numpy python3-yaml libopenblas0 libgomp1"
+                      echo "/usr/bin/python3 -m venv --system-site-packages ~/ml"
+                      echo "~/ml/bin/pip install --upgrade pip"
+                      echo "~/ml/bin/pip install ${FIRST_ASSET}"
                     else
                       printf '\n<span class="comment"># Make executable and move to PATH</span>\n'
                       echo "chmod +x ${FIRST_ASSET}"
@@ -739,6 +749,14 @@ jobs:
                     fi
                   fi
                   echo "</code></div>"
+                  # The guides of binutils, coreutils and torch have slightly different names.
+                  # Not for Kubernetes: its guide describes an older setup than the steps above.
+                  for GUIDE in "$PKG" "${PKG}-riscv" "py${PKG}"; do
+                    if [ "$PKG" = kubernetes ] || [ ! -f "docs/packages/${GUIDE}.md" ]; then continue; fi
+                    echo "<p class='page-desc'>Required libraries and first steps:"
+                    echo "<a href='https://github.com/${GH_REPO}/blob/main/docs/packages/${GUIDE}.md'>${LABEL} guide</a></p>"
+                    break
+                  done
                 fi
 
                 echo "</div>"

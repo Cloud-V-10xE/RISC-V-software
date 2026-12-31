@@ -47,3 +47,7 @@ jobs:
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        printf 'rule touch\n  command = touch $out\nbuild t: touch\n' > build.ninja
+        /usr/local/bin/ninja
+        ls -l t

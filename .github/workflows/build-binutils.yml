@@ -24,8 +24,6 @@ jobs:
         pkg-config libzstd-dev
       build-script: |
         set -eux
-        mkdir -p "$GITHUB_WORKSPACE/installed_binaries"
-
         # This used to clone binutils-gdb and check out the newest
         # `gdb-*-release` tag. binutils and gdb share that repository but not
         # their release cadence, so a GDB release tag carries binutils at a
@@ -73,17 +71,29 @@ jobs:
 
         mkdir -p build
         cd build
-        ../configure --prefix="$GITHUB_WORKSPACE/installed_binaries"
+        # The 2.47 tarball still turns compiler warnings into errors. Not here: one
+        # harmless new warning would stop the build.
+        #
+        # Users unpack the package into /usr/local, so build for that place and install
+        # into a staging folder.
+        STAGE="$GITHUB_WORKSPACE/binutils-install"
+        ../configure --disable-werror --prefix=/usr/local
         make -j$(nproc)
-        make install
+        make install DESTDIR="$STAGE"
 
-        "$GITHUB_WORKSPACE/installed_binaries/bin/as" --version
+        "$STAGE/usr/local/bin/as" --version
 
-        BINUTILS_VERSION="$("$GITHUB_WORKSPACE/installed_binaries/bin/as" --version | head -n1 | awk '{print $5}')"
+        BINUTILS_VERSION="$("$STAGE/usr/local/bin/as" --version | head -n1 | awk '{print $5}')"
         ASSET_NAME="binutils-${BINUTILS_VERSION}-riscv64-linux.tar.gz"
         ASSET_PATH="$GITHUB_WORKSPACE/${ASSET_NAME}"
-        tar -czf "$ASSET_PATH" -C "$GITHUB_WORKSPACE/installed_binaries" .
+        tar -czf "$ASSET_PATH" -C "$STAGE/usr/local" .
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        printf '.globl _start\n_start:\n  li a0, 0\n  li a7, 93\n  ecall\n' > t.s
+        /usr/local/bin/as t.s -o t.o
+        /usr/local/bin/ld t.o -o t
+        ./t
+        /usr/local/bin/objdump -d t
       trigger-pages: true

@@ -123,4 +123,8 @@ jobs:
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        /usr/local/bin/docker --version
+        /usr/local/bin/dockerd --version
+        /usr/local/bin/docker-proxy --version
       trigger-pages: true

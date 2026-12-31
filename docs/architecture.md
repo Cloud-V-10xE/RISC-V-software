@@ -22,6 +22,10 @@ The contract is small: a `build-script` must export `ASSET_NAME` and
 variables, and a build that exits 0 without setting them fails loudly rather
 than silently publishing nothing.
 
+Users unpack every archive into `/usr/local`. A package that records its prefix is therefore
+configured for `/usr/local`, installed into a staging directory with `DESTDIR` and packed
+from there. The overlay also defines a `check-script`: commands that must work for a user.
+
 ## Where builds run
 
 Two fleets, selected by the `runner` input:
@@ -49,12 +53,16 @@ get Docker access.
 2. **Record.** `.github/actions/build-environment` writes the OS, kernel, glibc
    and toolchain versions to the log and the run summary, because a consumer of
    a prebuilt binary cannot inspect the machine it came from.
-3. **Verify and sign.** The asset is checksummed (`.sha256`, published beside
+3. **Check.** `.github/scripts/check-package.sh` tests the archive the way a user installs it:
+   it unpacks the archive into `/usr/local`, moves the build directory out of the way,
+   verifies that every program finds its libraries, and runs the `check-script` of the
+   package. If anything fails, the job stops and nothing is published.
+4. **Verify and sign.** The asset is checksummed (`.sha256`, published beside
    it) and attested with `actions/attest-build-provenance`.
-4. **Publish.** The asset is attached to a release tagged `release-YYYY-MM-DD`.
+5. **Publish.** The asset is attached to a release tagged `release-YYYY-MM-DD`.
    This matters: the website is generated *purely from GitHub Releases*, so a
    build that only uploaded a workflow artifact would be invisible.
-5. **Refresh.** A `repository_dispatch` triggers `update-pages.yml`, which
+6. **Refresh.** A `repository_dispatch` triggers `update-pages.yml`, which
    regenerates the site.
 
 `central-release.yml` runs monthly and collects the newest artifact per package
@@ -84,6 +92,7 @@ GCC they are getting.
   workflows/central-release.yml   monthly curated release
   actions/build-environment/      records host and toolchain per build
   scripts/skip-if-published.sh    stops a rebuild of an existing version
+  scripts/check-package.sh        tests a package in /usr/local before it is published
   pages/                          packages.json, CSS, JS, vendored icons
 docs/packages/                    one page per package: why it exists, how to install
 runner-image/                     the self-hosted runner container

@@ -43,21 +43,28 @@ jobs:
         # specific paths which may not exist in newer releases
         git submodule update --init --recursive --depth=1
 
+        # Users unpack the package into /usr/local, so build for that place and install
+        # into a staging folder.
+        STAGE="$GITHUB_WORKSPACE/protobuf-install"
         cmake -B build \
           -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/protobuf-install" \
+          -DCMAKE_INSTALL_PREFIX=/usr/local \
           -DCMAKE_CXX_STANDARD=17 \
           -DABSL_PROPAGATE_CXX_STD=ON \
           -Dprotobuf_BUILD_TESTS=OFF \
           -G Ninja
         cmake --build build --parallel $(nproc)
-        cmake --install build
+        DESTDIR="$STAGE" cmake --install build
 
-        "$GITHUB_WORKSPACE/protobuf-install/bin/protoc" --version
+        "$STAGE/usr/local/bin/protoc" --version
 
         ASSET_NAME="protobuf-${VERSION}-riscv64-linux.tar.gz"
         ASSET_PATH="$GITHUB_WORKSPACE/${ASSET_NAME}"
-        tar -czf "$ASSET_PATH" -C "$GITHUB_WORKSPACE/protobuf-install" .
+        tar -czf "$ASSET_PATH" -C "$STAGE/usr/local" .
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        printf 'syntax = "proto3";\nimport "google/protobuf/timestamp.proto";\nmessage T { google.protobuf.Timestamp at = 1; }\n' > t.proto
+        /usr/local/bin/protoc --cpp_out=. t.proto
+        ls -l t.pb.cc

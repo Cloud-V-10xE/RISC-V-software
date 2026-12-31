@@ -10,7 +10,7 @@ The official Node.js releases at nodejs.org do not include riscv64 binaries. Dev
 
 ```bash
 wget https://github.com/Cloud-V-10xE/RISC-V-software/releases/latest/download/nodejs-<version>-riscv64-linux.tar.gz
-sudo tar -xzf nodejs-<version>-riscv64-linux.tar.gz -C /usr/local/
+sudo tar -xzf nodejs-<version>-riscv64-linux.tar.gz -C /usr/local/ --no-same-owner
 ```
 
 ## Usage

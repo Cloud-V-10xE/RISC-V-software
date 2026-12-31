@@ -10,7 +10,7 @@ Ninja is a small, focused build system designed for speed. Used as the backend f
 
 ```bash
 wget https://github.com/Cloud-V-10xE/RISC-V-software/releases/latest/download/ninja-<version>-riscv64-linux.tar.gz
-sudo tar -xzf ninja-<version>-riscv64-linux.tar.gz -C /usr/local/
+sudo tar -xzf ninja-<version>-riscv64-linux.tar.gz -C /usr/local/ --no-same-owner
 ```
 
 ## Usage

@@ -20,9 +20,6 @@ jobs:
       # the job default (360) killed it mid-link last cycle.
       timeout-minutes: 600
       apt-packages: build-essential libatomic1 flex bison libgmp-dev libmpfr-dev libmpc-dev xz-utils
-      setup-script: |
-        set -eux
-        mkdir -p "$GITHUB_WORKSPACE/installed_binaries"
       build-script: |
         set -eux
 
@@ -82,8 +79,12 @@ jobs:
         #                        default 3-stage self-rebuild. We ship the
         #                        binary, we don't need the bootstrap identity
         #                        check that distro maintainers do.
+        #
+        # Users unpack the package into /usr/local, so build for that place and install
+        # into a staging folder.
+        STAGE="$GITHUB_WORKSPACE/gcc-install"
         ../configure \
-          --prefix="$GITHUB_WORKSPACE/installed_binaries" \
+          --prefix=/usr/local \
           --disable-werror \
           --disable-multilib \
           --disable-bootstrap
@@ -92,15 +93,22 @@ jobs:
         # continuation, so it was passed to configure as an argument rather than
         # run — configure took "make" as the host triplet and rejected "-j<n>".
         make -j"$(nproc)"
-        make install
+        make install DESTDIR="$STAGE"
 
-        "$GITHUB_WORKSPACE/installed_binaries/bin/gcc" --version
+        "$STAGE/usr/local/bin/gcc" --version
 
-        GCC_VERSION=$("$GITHUB_WORKSPACE/installed_binaries/bin/gcc" -dumpfullversion -dumpversion)
+        GCC_VERSION=$("$STAGE/usr/local/bin/gcc" -dumpfullversion -dumpversion)
         ASSET_NAME="gcc-${GCC_VERSION}-riscv64-linux.tar.gz"
         ASSET_PATH="$GITHUB_WORKSPACE/${ASSET_NAME}"
-        tar -czf "$ASSET_PATH" -C "$GITHUB_WORKSPACE/installed_binaries" .
+        tar -czf "$ASSET_PATH" -C "$STAGE/usr/local" .
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        printf '#include <stdio.h>\nint main(void) { return puts("C works") < 0; }\n' > t.c
+        /usr/local/bin/gcc t.c -o t
+        ./t
+        printf '#include <iostream>\nint main() { std::cout << "C++ works" << std::endl; }\n' > tpp.cpp
+        /usr/local/bin/g++ -static-libstdc++ tpp.cpp -o tpp
+        ./tpp
       trigger-pages: true

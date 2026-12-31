@@ -30,14 +30,16 @@ jobs:
     with:
       package-name: FFmpeg RISC-V
       timeout-minutes: 300
-      # libxcb1-dev: without it the build is green too, but x11grab is missing.
+      # libharfbuzz-dev is for drawtext, the filter that writes text into a video.
+      # Without the next two the build is green too: libxcb1-dev is for x11grab,
+      # texinfo for the HTML pages in share/doc/ffmpeg.
       apt-packages: >-
         build-essential git pkg-config yasm nasm file xz-utils
         libx264-dev libx265-dev libvpx-dev libdav1d-dev libaom-dev
         libopus-dev libvorbis-dev libmp3lame-dev
-        libass-dev libfreetype6-dev libfontconfig1-dev
+        libass-dev libfreetype6-dev libfontconfig1-dev libharfbuzz-dev
         libssl-dev zlib1g-dev libbz2-dev liblzma-dev
-        libsvtav1enc-dev librav1e-dev libxcb1-dev
+        libsvtav1enc-dev librav1e-dev libxcb1-dev texinfo
       build-script: |
         set -eux
 
@@ -95,8 +97,11 @@ jobs:
           echo "  $d/riscv: $n"
         done
 
-        PREFIX="$GITHUB_WORKSPACE/ffmpeg-install"
-        rm -rf "$PREFIX"
+        # Users unpack the package into /usr/local, so build for that place and install
+        # into a staging folder.
+        STAGE="$GITHUB_WORKSPACE/ffmpeg-install"
+        PREFIX="$STAGE/usr/local"
+        rm -rf "$STAGE"
 
         # Deliberately NO --cpu= and no -march=rv64gcv.
         #
@@ -110,8 +115,13 @@ jobs:
         # (and libfdk-aac, which requires it) produces a binary that cannot be
         # legally redistributed, which would make the whole release unusable
         # for this project's purpose. AAC encoding uses FFmpeg's native encoder.
+        #
+        # The linker writes LD_RUN_PATH into every program and library, so that they find
+        # the libraries of this package. $ORIGIN is the folder of the file itself. An
+        # option like --extra-ldexeflags does not work: configure and make change the $.
+        export LD_RUN_PATH='$ORIGIN/../lib'
         ./configure \
-          --prefix="$PREFIX" \
+          --prefix=/usr/local \
           --enable-gpl \
           --enable-version3 \
           --enable-shared \
@@ -127,6 +137,7 @@ jobs:
           --enable-libmp3lame \
           --enable-libass \
           --enable-libfreetype \
+          --enable-libharfbuzz \
           --enable-libfontconfig \
           --enable-openssl \
           --enable-runtime-cpudetect
@@ -156,9 +167,8 @@ jobs:
         fi
 
         make -j"$(nproc)"
-        make install
+        make install DESTDIR="$STAGE"
 
-        export LD_LIBRARY_PATH="$PREFIX/lib:${LD_LIBRARY_PATH:-}"
         "$PREFIX/bin/ffmpeg" -version
         "$PREFIX/bin/ffmpeg" -hide_banner -buildconf | head -40
         file "$PREFIX/bin/ffmpeg" | grep -q "RISC-V" \
@@ -170,4 +180,8 @@ jobs:
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        /usr/local/bin/ffmpeg -hide_banner -f lavfi -i testsrc=duration=1 -c:v libx264 t.mp4
+        /usr/local/bin/ffprobe -hide_banner t.mp4
+        /usr/local/bin/ffmpeg -hide_banner -filters | grep drawtext
       trigger-pages: true

@@ -9,9 +9,13 @@ GCC is the standard compiler for Linux systems, supporting C, C++, Fortran, Go, 
 ## Installation
 
 ```bash
+sudo apt-get install binutils libc6-dev libgmp10 libmpc3 libmpfr6
 wget https://github.com/Cloud-V-10xE/RISC-V-software/releases/latest/download/gcc-<version>-riscv64-linux.tar.gz
-sudo tar -xzf gcc-<version>-riscv64-linux.tar.gz -C /usr/local/
+sudo tar -xzf gcc-<version>-riscv64-linux.tar.gz -C /usr/local/ --no-same-owner
 ```
+
+C++ programs built with this compiler use its newer `libstdc++`. Run `sudo ldconfig` once so
+that the dynamic linker finds it in `/usr/local/lib`.
 
 ## Usage
 

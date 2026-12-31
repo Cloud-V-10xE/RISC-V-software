@@ -65,14 +65,25 @@ jobs:
         NIMEOF
         ./bin/nim c --hints:off -o:/tmp/hello /tmp/hello.nim
         /tmp/hello
+        # "nim doc --index:on" makes this script when it is missing. Users could not
+        # write it into /usr/local, so make it here.
+        ./bin/nim js -d:release --hints:off tools/dochack/dochack.nim
 
         PREFIX="$GITHUB_WORKSPACE/nim-install"
         rm -rf "$PREFIX"
-        mkdir -p "$PREFIX"
-        # Ship the layout Nim's own tarballs use: bin/, lib/, config/ and the
+        mkdir -p "$PREFIX/bin" "$PREFIX/lib/nim"
+        # Ship the layout Nim's own tarballs use: bin/, lib/, config/, doc/ and the
         # companion tools (nimble, nimsuggest, nimpretty) koch just built.
-        cp -a bin lib config "$PREFIX/"
-        [ -d tools ] && cp -a tools "$PREFIX/" || true
+        #
+        # All of it goes into lib/nim, with links in bin/. Nim looks for its files next
+        # to the folder of the program. Only for a program in /usr/local/bin, where users
+        # unpack this package, it looks in other places and does not find all of them.
+        cp -a bin lib config doc "$PREFIX/lib/nim/"
+        [ -d tools ] && cp -a tools "$PREFIX/lib/nim/" || true
+        for TOOL in nim nimble nimsuggest nimpretty nimgrep nim-gdb testament atlas; do
+          [ -x "$PREFIX/lib/nim/bin/$TOOL" ] || continue
+          ln -s "../lib/nim/bin/$TOOL" "$PREFIX/bin/$TOOL"
+        done
 
         ASSET_NAME="nim-${VERSION}-riscv64-linux.tar.gz"
         ASSET_PATH="$GITHUB_WORKSPACE/${ASSET_NAME}"
@@ -80,4 +91,9 @@ jobs:
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        printf 'import strutils\necho "nim works".toUpperAscii()\n' > t.nim
+        /usr/local/bin/nim c -r t.nim
+        /usr/local/bin/nim doc --index:on t.nim
+        /usr/local/bin/nimble --version
       trigger-pages: true

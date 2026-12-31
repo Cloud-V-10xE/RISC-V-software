@@ -12,6 +12,16 @@ The riscv64 win is not just freshness. Ubuntu 24.04 carries dav1d 1.4.1, whose `
 
 Built generically; dav1d gates its RVV assembly behind runtime detection, so the binary is safe on non-vector RISC-V boards.
 
+## Installation
+
+```bash
+wget https://github.com/Cloud-V-10xE/RISC-V-software/releases/latest/download/dav1d-<version>-riscv64-linux.tar.gz
+sudo tar -xzf dav1d-<version>-riscv64-linux.tar.gz -C /usr/local/ --no-same-owner
+```
+
+To link your own programs against `libdav1d`, run `sudo ldconfig` once so that the dynamic linker
+finds the library in `/usr/local/lib/riscv64-linux-gnu`.
+
 ## License
 
 BSD-2-Clause — https://code.videolan.org/videolan/dav1d/-/blob/master/COPYING

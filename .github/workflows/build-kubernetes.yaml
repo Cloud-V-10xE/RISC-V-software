@@ -157,7 +157,7 @@ jobs:
 
           chmod +x "$GITHUB_WORKSPACE/k8s-x86_64-binaries/install.sh"
 
-          tar -czf \
+          tar --owner=0 --group=0 -czf \
             "$GITHUB_WORKSPACE/kubernetes-${{ needs.get-versions.outputs.k8s_tag }}-x86_64-linux.tar.gz" \
             -C "$GITHUB_WORKSPACE/k8s-x86_64-binaries" .
 
@@ -285,4 +285,11 @@ jobs:
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        /usr/local/bin/kubectl version --client
+        /usr/local/bin/kubeadm version
+        for PROGRAM in kubelet kube-apiserver kube-controller-manager kube-scheduler kube-proxy; do
+          /usr/local/bin/$PROGRAM --version
+        done
+        /usr/local/flannel/flanneld --version
       trigger-pages: true

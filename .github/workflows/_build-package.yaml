@@ -23,6 +23,13 @@
 #       echo "ASSET_PATH=<abs path>"   >> "$GITHUB_ENV"
 #   Those are picked up by the Upload artifact step below, which refuses to
 #   run if the file is missing or empty (see "Verify build output").
+#
+#   Users unpack the package into /usr/local. So build for that prefix and install
+#   into a staging folder (DESTDIR), and pack <staging folder>/usr/local.
+#
+# Contract for `check-script`:
+#   Commands that a user of the package runs. "Check the package" unpacks the
+#   archive into /usr/local and runs them there. If one fails, nothing is published.
 
 name: Reusable RISC-V package build
 
@@ -89,6 +96,14 @@ on:
           Must export ASSET_NAME and ASSET_PATH to $GITHUB_ENV when done.
         required: true
         type: string
+      check-script:
+        description: >-
+          Commands that must work for a user, for example "ruby --version". They
+          run in an empty folder after the archive has been unpacked into
+          /usr/local. Required for every .tar.gz archive.
+        required: false
+        type: string
+        default: ""
       publish-release:
         description: >-
           Attach the built asset to a release tagged release-YYYY-MM-DD,
@@ -132,7 +147,10 @@ jobs:
           # a bare apt-get failing the whole build is the single most common
           # transient failure we see, so retry both update and install.
           for attempt in 1 2 3; do
-            if sudo apt-get update; then break; fi
+            # --error-on=any: without it a short network error is only a warning.
+            # The install below can then fail, because the package lists in the
+            # runner image are old (404 Not Found) or missing (no package found).
+            if sudo apt-get update --error-on=any; then break; fi
             echo "apt-get update failed (attempt $attempt), retrying in 30s..." >&2
             sleep 30
           done
@@ -209,6 +227,10 @@ jobs:
           package-name: ${{ inputs.package-name }}
 
       - name: Build ${{ inputs.package-name }}
+        env:
+          # The files in the archive belong to root. With the owner of this machine
+          # (1001), "sudo tar" would give /usr/local to user 1001 of the reader.
+          TAR_OPTIONS: --owner=0 --group=0
         run: ${{ inputs.build-script }}
 
       # Without this, a build-script that exits 0 but never sets ASSET_PATH
@@ -233,6 +255,26 @@ jobs:
             exit 1
           fi
           echo "Staged $ASSET_NAME ($(du -h "$ASSET_PATH" | cut -f1))"
+
+      # Everything above ran in the build folder. A user does not have that folder, so
+      # try the package in /usr/local without it. If this step fails, the steps below
+      # do not run and nothing is published.
+      - name: Check the package
+        id: check
+        if: env.SKIP_BUILD != 'true'
+        env:
+          CHECK_SCRIPT: ${{ inputs.check-script }}
+        run: bash .github/scripts/check-package.sh
+
+      # Only for looking into the fault: the machine is gone after the job, and some
+      # builds take ten hours. Central Release and the website leave out "refused-".
+      - name: Keep the refused package
+        if: failure() && steps.check.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: refused-${{ env.ASSET_NAME }}
+          path: ${{ env.ASSET_PATH }}
+          retention-days: 14
 
       - name: Upload artifact
         if: env.SKIP_BUILD != 'true'

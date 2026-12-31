@@ -44,14 +44,19 @@ jobs:
         # Felix running against a different calicoctl/typha is a real
         # compatibility risk. If you change how this resolves, keep that in mind.
         #
+        # Held at 3.32. 3.33 moved most programs into the single cmd/calico and no
+        # longer has typha/cmd/calico-typha, cni-plugin/cmd/install and the program
+        # in node/cmd/calico-node. The calico-node and calico-cni images take their
+        # version from here, so all of them must move to 3.33 together.
+        #
         # Read the tags with git. Without a login GitHub's API refuses too often.
         CALICO_TAG=$(git ls-remote --tags --refs https://github.com/projectcalico/calico.git \
           | awk -F/ '{print $NF}' \
-          | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+          | grep -E '^v3\.32\.[0-9]+$' \
           | sort -V | tail -n1)
         [ -n "$CALICO_TAG" ] || { echo "Could not resolve a stable Calico tag" >&2; exit 1; }
         CALICO_VERSION="${CALICO_TAG#v}"
-        echo "Latest stable Calico release: ${CALICO_TAG}"
+        echo "Chosen Calico release: ${CALICO_TAG}"
 
         . "$GITHUB_WORKSPACE/.github/scripts/skip-if-published.sh" \
             "calico-${CALICO_VERSION}-riscv64-linux.tar.gz"
@@ -103,14 +108,13 @@ jobs:
         # simpler, faster, pure-Go build is the right one for them.
         #
         # Paths verified against the real tagged release tree, not assumed from
-        # a master-branch reading — master has since restructured towards a
-        # single `cmd/calico` combined binary that does not exist in any tagged
-        # release yet (see build-calico-node.yaml/build-calico-cni.yaml's
-        # comments). At a real release, calicoctl lives at calicoctl/calicoctl
+        # a master-branch reading. They fit 3.32; 3.33 restructured towards the
+        # single `cmd/calico` combined binary (see "Held at 3.32" above).
+        # At 3.32, calicoctl lives at calicoctl/calicoctl
         # (a single-file main package alongside commands/resourcemgr/util
         # subpackages) and Typha's entry point is typha/cmd/calico-typha, not
         # typha/cmd/typha. The previous ./cmd/calico and ./typha/cmd/typha paths
-        # do not exist in any release tag, so build_binary's silent skip-if-
+        # did not exist in any release tag then, so build_binary's silent skip-if-
         # missing fallback was quietly omitting both calicoctl and typha from
         # every published tarball — confirmed against the already-published
         # calico-3.32.2-riscv64-linux.tar.gz, which contains only
@@ -121,10 +125,8 @@ jobs:
         build_binary kube-controllers ./kube-controllers/cmd/kube-controllers
         build_binary typha ./typha/cmd/calico-typha
 
-        # apiserver is no longer a standalone main package upstream — its server
-        # logic (apiserver/cmd/apiserver/server) is now built directly into
-        # cmd/calico (see cmd/calico/apiserver.go), so it's already part of the
-        # calicoctl binary above.
+        # The API server is not in this package. At 3.32 it is a program of its own
+        # (apiserver/cmd/apiserver); 3.33 builds it into cmd/calico.
 
         # Felix is built separately by build-calico-felix.yaml, not here. Its
         # production build links a real, natively-compiled libbpf via CGO — a
@@ -143,4 +145,11 @@ jobs:
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        /usr/local/calicoctl version --client
+        /usr/local/typha --version
+        /usr/local/kube-controllers --version
+        # This program only starts under the name that it has in a cluster.
+        cp /usr/local/cni-plugin calico
+        ./calico -v
       trigger-pages: true

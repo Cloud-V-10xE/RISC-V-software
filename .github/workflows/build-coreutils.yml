@@ -17,15 +17,13 @@ jobs:
     with:
       package-name: coreutils RISC-V
       # zstd: since 9.13 bootstrap stops without this program. libselinux1-dev: for
-      # ls -Z, chcon and runcon. libssl-dev and libgmp-dev: faster checksums and big
-      # numbers. Without these three the build is green too.
+      # ls -Z, chcon and runcon. libacl1-dev and libattr1-dev: for cp -a, mv and ls with
+      # access lists and extended attributes. libssl-dev and libgmp-dev: faster checksums
+      # and big numbers. Without these five the build is green too.
       apt-packages: >-
         build-essential libatomic1 flex bison make git autoconf automake
         gettext autopoint gperf texinfo wget python3 zstd
-        libselinux1-dev libssl-dev libgmp-dev
-      setup-script: |
-        set -eux
-        mkdir -p "$GITHUB_WORKSPACE/installed_binaries"
+        libselinux1-dev libacl1-dev libattr1-dev libssl-dev libgmp-dev
       build-script: |
         set -eux
         git config --global http.postBuffer 524288000
@@ -47,17 +45,27 @@ jobs:
         ./bootstrap
         mkdir -p build
         cd build
-        ../configure --prefix="$GITHUB_WORKSPACE/installed_binaries"
+        # A git checkout turns compiler warnings into errors. Not here: one harmless
+        # new warning would stop the build.
+        #
+        # Users unpack the package into /usr/local, so build for that place and install
+        # into a staging folder. stdbuf, for example, looks for its library there.
+        STAGE="$GITHUB_WORKSPACE/coreutils-install"
+        ../configure --disable-gcc-warnings --prefix=/usr/local
         make -j$(nproc)
-        make install
+        make install DESTDIR="$STAGE"
 
-        "$GITHUB_WORKSPACE/installed_binaries/bin/ls" --version
+        "$STAGE/usr/local/bin/ls" --version
 
-        COREUTILS_VERSION=$("$GITHUB_WORKSPACE/installed_binaries/bin/ls" --version | head -n1 | awk '{print $4}')
+        COREUTILS_VERSION=$("$STAGE/usr/local/bin/ls" --version | head -n1 | awk '{print $4}')
         ASSET_NAME="coreutils-${COREUTILS_VERSION}-riscv64-linux.tar.gz"
         ASSET_PATH="$GITHUB_WORKSPACE/${ASSET_NAME}"
-        tar -czf "$ASSET_PATH" -C "$GITHUB_WORKSPACE/installed_binaries" .
+        tar -czf "$ASSET_PATH" -C "$STAGE/usr/local" .
 
         echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
         echo "ASSET_PATH=$ASSET_PATH" >> "$GITHUB_ENV"
+      check-script: |
+        /usr/local/bin/ls --version
+        # stdbuf needs its library from libexec.
+        /usr/local/bin/stdbuf -oL /usr/local/bin/true
       trigger-pages: true

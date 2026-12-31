@@ -8,11 +8,21 @@ No riscv64 wheel exists on PyPI for onnxruntime. It is widely used for deploying
 
 ## Installation
 
+The wheel targets Python 3.12, the version shipped with Ubuntu 24.04. Ubuntu permits `pip install` only inside a virtual environment:
+
 ```bash
+sudo apt-get install python3-venv python3-numpy
+/usr/bin/python3 -m venv --system-site-packages ~/ml
+~/ml/bin/pip install --upgrade pip
 wget https://github.com/Cloud-V-10xE/RISC-V-software/releases/latest/download/onnxruntime-<version>-riscv64-linux.tar.gz
-tar -xzf onnxruntime-<version>-riscv64-linux.tar.gz
-pip install onnxruntime-*.whl
+mkdir onnxruntime
+tar -xzf onnxruntime-<version>-riscv64-linux.tar.gz -C onnxruntime
+~/ml/bin/pip install onnxruntime/onnxruntime-*.whl
 ```
+
+Run your programs with `~/ml/bin/python`.
+
+For C and C++, the archive also contains the library in `lib/` and the header files in `include/`.
 
 ## Usage
 

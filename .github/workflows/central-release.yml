@@ -103,8 +103,8 @@ jobs:
             GOT_ONE=false
             while IFS= read -r ART; do
               [ -z "$ART" ] && continue
-              # Skip build logs and similar side artifacts.
-              case "$ART" in build-log*|*.log) continue ;; esac
+              # Skip build logs, packages that failed their check and similar side artifacts.
+              case "$ART" in build-log*|refused-*|*.log) continue ;; esac
               echo "  downloading: $ART"
               for attempt in 1 2 3; do
                 if gh run download "$RUN_ID" --repo "$GH_REPO" \

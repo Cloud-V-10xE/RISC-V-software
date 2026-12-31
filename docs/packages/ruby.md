@@ -4,22 +4,27 @@ Ruby is a dynamic, object-oriented programming language designed for developer h
 
 ## Why prebuilt for RISC-V?
 
-`apt install ruby` on Ubuntu Noble gives Ruby 3.2. Ruby 3.3 and 3.4 bring YJIT improvements (30-40% faster Rails apps), better memory management, and new language features. No prebuilt riscv64 binary exists for these versions.
+`apt install ruby` on Ubuntu Noble gives Ruby 3.2. Newer versions bring better memory management and new language features. YJIT, the just-in-time compiler of Ruby, does not support riscv64 yet. No prebuilt riscv64 binary exists for these versions.
 
 ## Installation
 
 ```bash
+sudo apt-get install libffi8 libgmp10 libyaml-0-2
 wget https://github.com/Cloud-V-10xE/RISC-V-software/releases/latest/download/ruby-<version>-riscv64-linux.tar.gz
-sudo tar -xzf ruby-<version>-riscv64-linux.tar.gz -C /usr/local/
+sudo tar -xzf ruby-<version>-riscv64-linux.tar.gz -C /usr/local/ --no-same-owner
 ```
 
-## Note on Gems
+The first command installs the runtime libraries on Ubuntu 24.04, where the package is built.
 
-This build ships without bundled gems (minitest, rake) due to network restrictions during the build. Install them manually:
+## Gems
+
+RubyGems, Bundler and the bundled gems (rake, minitest, rbs and others) are included. To install further gems:
 
 ```bash
-gem install minitest rake bundler
+sudo gem install <name>
 ```
+
+Gems with C extensions also require a compiler: `sudo apt-get install build-essential`.
 
 ## License
 
